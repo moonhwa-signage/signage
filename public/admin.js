@@ -1543,6 +1543,13 @@
     ['chalk', '칠판', '머리글과 미리보기를 교실 칠판처럼, 본문은 밝게', ['#2f4a3b', '#8a6a43', '#f3efe2', '#f2d65c']],
     ['notebook', '알림장', '줄 공책 바탕에 파란 펜 글씨, 미리보기는 테이프로 붙인 사진', ['#fdfdfb', '#2b4c9b', '#dce5f3', '#d8483f']],
   ];
+  // 늘봄 블록의 주 색 (헤더 아래 네 가지 블록 색 중에서)
+  const ACCENTS = [['sky', '하늘', '#2f9be0'], ['leaf', '잎새', '#3f9f55'], ['sun', '햇살', '#ffc94a'], ['berry', '딸기', '#e8628a']];
+  const curAccent = () => { try { return localStorage.getItem('sg-accent') || 'sky'; } catch { return 'sky'; } };
+  function setAccent(k) {
+    try { localStorage.setItem('sg-accent', k); } catch {}
+    if (k && k !== 'sky') document.documentElement.dataset.accent = k; else delete document.documentElement.dataset.accent;
+  }
   // 기본 디자인은 '늘봄 블록'. 다른 것을 고르면 이 브라우저에 기억
   const DEFAULT_THEME = 'blocks';
   const curTheme = () => { try { return localStorage.getItem('sg-theme') || DEFAULT_THEME; } catch { return DEFAULT_THEME; } };
@@ -1592,6 +1599,7 @@
       <div class="card">
         <div class="card-head"><h2>${ic('frame')} 관리 화면 디자인 <span class="sub">이 브라우저에만 적용돼요 · TV 화면은 바뀌지 않아요</span></h2></div>
         <div class="theme-pick">${THEMES.map(([k, n, d, sw]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${curTheme() === k}"><span class="sw">${sw.map((c) => `<i style="background:${c}"></i>`).join('')}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+        ${curTheme() === 'blocks' ? `<div class="accent-pick"><span class="lbl small-text">블록 색</span>${ACCENTS.map(([k, n, c]) => `<button type="button" data-accent-pick="${k}" aria-pressed="${curAccent() === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>` : ''}
       </div>
       <div class="card">
         <div class="card-head"><h2>${ic('history')} 버전</h2></div>
@@ -1603,6 +1611,7 @@
       </div>`;
     $('#addCh').onclick = addChannel;
     $$('[data-theme-pick]', p).forEach((b) => (b.onclick = () => { setTheme(b.dataset.themePick); renderPanel(); }));
+    $$('[data-accent-pick]', p).forEach((b) => (b.onclick = () => { setAccent(b.dataset.accentPick); renderPanel(); }));
     $$('[data-chname]', p).forEach((inp) => inp.addEventListener('change', () => {
       const c = state.channels.find((x) => x.id === inp.closest('[data-ch]').dataset.ch);
       c.name = inp.value.trim() || c.name;
