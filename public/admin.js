@@ -179,6 +179,7 @@
   $('#chSelect').addEventListener('change', async (e) => {
     if (e.target.value === '__new') { e.target.value = cur().id; await addChannel(); return; }
     curId = e.target.value; localStorage.setItem('sg-cur', curId);
+    selected.clear();
     openDetails.clear();
     renderPanel(); pushPreview(true);
   });
@@ -186,6 +187,7 @@
   $$('.tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
   function setTab(t) {
     tab = t;
+    if (t !== 'slides') document.body.classList.remove('has-sel');
     $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'));
     $$('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== t));
     renderPanel();
@@ -397,6 +399,8 @@
 
   /* ================= 슬라이드 탭 ================= */
   const openDetails = new Set();
+  const selected = new Set(); // 체크박스로 고른 슬라이드 id
+  let lastChecked = null;       // Shift+클릭 범위 선택용
   let openMenu = null;
 
   function cycleSeconds(ch) {
@@ -404,6 +408,74 @@
     return ch.slides.filter((s) => S.isPlayable(s, now)).reduce((a, s) => a + (s.type === 'video' ? s.dur || 0 : s.seconds || st.interval), 0);
   }
   function fmtLong(sec) { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m ? `${m}분${s ? ' ' + s + '초' : ''}` : `${s}초`; }
+
+  function selectBarHtml(ch) {
+    const n = ch.slides.filter((s) => selected.has(s.id)).length;
+    const all = n > 0 && n === ch.slides.length;
+    return `<div class="selbar ${n ? 'active' : ''}" id="selbar">
+      <label class="chk"><input type="checkbox" id="selAll" ${all ? 'checked' : ''}> 전체 선택</label>
+      <span class="sel-count">${n ? `<b>${n}</b>개 골랐어요` : '<span class="muted">체크해서 여러 개를 한꺼번에 지우거나 켜고 끌 수 있어요</span>'}</span>
+      <span class="sel-acts" ${n ? '' : 'hidden'}>
+        <button class="btn small" data-bulk="on">켜기</button>
+        <button class="btn small" data-bulk="off">끄기</button>
+        <button class="btn small danger" data-bulk="del">${ic('trash')} 지우기</button>
+        <button class="btn small ghost" data-bulk="clear">선택 해제</button>
+      </span>
+    </div>`;
+  }
+  // 체크만 바뀌었을 때는 목록 전체를 다시 그리지 않고 표시만 바꿈
+  function refreshSelection() {
+    const ch = cur();
+    for (const id of [...selected]) if (!ch.slides.some((s) => s.id === id)) selected.delete(id);
+    $$('#slideList .slide').forEach((row) => {
+      const on = selected.has(row.dataset.id);
+      row.classList.toggle('selected', on);
+      const b = row.querySelector('input[data-sel]');
+      if (b) b.checked = on;
+    });
+    const bar = $('#selbar');
+    if (bar) { bar.outerHTML = selectBarHtml(ch); bindSelectBar(); }
+  }
+  function bindSelectBar() {
+    const bar = $('#selbar');
+    document.body.classList.toggle('has-sel', !!bar && bar.classList.contains('active') && tab === 'slides');
+    if (!bar) return;
+    $('#selAll').onchange = (e) => {
+      const ch = cur();
+      if (e.target.checked) ch.slides.forEach((s) => selected.add(s.id)); else selected.clear();
+      refreshSelection();
+    };
+    bar.querySelectorAll('[data-bulk]').forEach((b) => (b.onclick = () => bulk(b.dataset.bulk)));
+  }
+  function bulk(act) {
+    const ch = cur();
+    const picked = ch.slides.filter((s) => selected.has(s.id));
+    if (act === 'clear') { selected.clear(); refreshSelection(); return; }
+    if (!picked.length) return;
+    if (act === 'on' || act === 'off') {
+      picked.forEach((s) => (s.enabled = act === 'on'));
+      changed({ render: true });
+      toast(`${picked.length}개를 ${act === 'on' ? '켰어요' : '껐어요'}.`);
+      return;
+    }
+    if (act === 'del') {
+      // 지운 자리와 순서를 기억해 두었다가 되돌리기
+      const removed = ch.slides.map((s, i) => ({ s, i })).filter((x) => selected.has(x.s.id));
+      ch.slides = ch.slides.filter((s) => !selected.has(s.id));
+      removed.forEach((x) => openDetails.delete(x.s.id));
+      selected.clear();
+      changed({ render: true });
+      toast(`슬라이드 ${removed.length}개를 지웠어요.`, {
+        label: '되돌리기',
+        run: () => {
+          const target = state.channels.find((c) => c.id === ch.id) || ch;
+          for (const x of removed) target.slides.splice(Math.min(x.i, target.slides.length), 0, x.s);
+          changed({ render: true });
+          toast('되돌렸어요.');
+        },
+      }, 10000);
+    }
+  }
 
   function renderSlides(p) {
     const ch = cur(), st = ch.settings, now = new Date();
@@ -422,12 +494,13 @@
         </div>
         <div class="uploads" id="uploads"></div>
       </div>
-      ${ch.slides.length ? `<div class="slides" id="slideList">${ch.slides.map((s, i) => slideHtml(s, i, st)).join('')}</div>
+      ${ch.slides.length ? `${selectBarHtml(ch)}<div class="slides" id="slideList">${ch.slides.map((s, i) => slideHtml(s, i, st)).join('')}</div>
         <p class="note">순서는 ⋯ 메뉴의 ‘위로·아래로’로 바꿔요<span class="pc-only"> (왼쪽 손잡이 ⋮⋮를 끌어도 돼요)</span>. 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 TV에서 건너뜁니다.</p>`
       : `<div class="empty"><b>아직 슬라이드가 없어요</b>위 상자에 사진이나 영상을 올리면 자동으로 TV에서 차례대로 넘어가요.</div>`}`;
     renderUploads();
     bindDrop();
     bindSlideList();
+    bindSelectBar();
   }
 
   function slideHtml(s, i, st) {
@@ -444,8 +517,9 @@
     const sch = S.scheduleText(s.schedule);
     if (sch) meta.push(`<span class="sched">${ic('cal')} ${esc(sch)}</span>`);
     const open = openDetails.has(s.id);
-    return `<div class="slide ${s.enabled === false ? 'disabled' : ''}" data-id="${s.id}">
+    return `<div class="slide ${s.enabled === false ? 'disabled' : ''} ${selected.has(s.id) ? 'selected' : ''}" data-id="${s.id}">
       <div class="s-row">
+        <label class="s-check" title="고르기 (Shift를 누르고 누르면 사이를 한꺼번에)"><input type="checkbox" data-sel ${selected.has(s.id) ? 'checked' : ''} aria-label="‘${esc(s.name)}’ 고르기"></label>
         <div class="s-handle" title="끌어서 순서 바꾸기" draggable="true">${ic('grip')}</div>
         <div class="s-thumb" data-act="preview" title="미리보기에서 보기">
           <img src="/media/${esc(s.thumbKey || s.key)}" alt="" loading="lazy">
@@ -515,7 +589,22 @@
     const list = $('#slideList');
     if (!list) return;
     // 값 바꾸기
+    list.addEventListener('click', (e) => {
+      const box = e.target.closest('input[data-sel]');
+      if (!box) return;
+      e.stopPropagation();
+      const ch = cur();
+      const id = box.closest('.slide').dataset.id;
+      const on = box.checked;
+      if (e.shiftKey && lastChecked) {
+        const a = ch.slides.findIndex((x) => x.id === lastChecked), b = ch.slides.findIndex((x) => x.id === id);
+        if (a >= 0 && b >= 0) for (let k = Math.min(a, b); k <= Math.max(a, b); k++) on ? selected.add(ch.slides[k].id) : selected.delete(ch.slides[k].id);
+      } else on ? selected.add(id) : selected.delete(id);
+      lastChecked = id;
+      refreshSelection();
+    }, true);
     list.addEventListener('change', (e) => {
+      if (e.target.matches('input[data-sel]')) return;
       const { s } = findSlide(e.target);
       if (!s) return;
       const f = e.target.dataset.sf, scf = e.target.dataset.sc;

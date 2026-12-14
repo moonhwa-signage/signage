@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.1.1";
+  const APP_VERSION = "1.1.2";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
