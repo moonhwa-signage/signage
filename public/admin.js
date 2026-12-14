@@ -54,24 +54,54 @@
   let state = null, rev = 0, curId = localStorage.getItem('sg-cur') || null, tab = 'slides';
   const cur = () => state.channels.find((c) => c.id === curId) || state.channels[0];
 
+  /* ---------- 자료 구조 ----------
+     세트와 슬라이드는 모든 화면이 함께 쓰는 '보관함'(state.library)에 하나만 있음.
+     화면(채널)은 onSets(이 화면에 켤 세트 id 목록)만 가짐 → 화면을 새로 만들어도 기존 세트에서 골라 켜기만 하면 됨.
+     코드 편의를 위해 ch.sets / ch.slides 는 보관함을 가리키도록 연결(저장할 때는 빠짐). */
+  function attachLib(ch) {
+    delete ch.sets; delete ch.slides;
+    Object.defineProperty(ch, 'sets', { get: () => state.library.sets, set: (v) => (state.library.sets = v), enumerable: false, configurable: true });
+    Object.defineProperty(ch, 'slides', { get: () => state.library.slides, set: (v) => (state.library.slides = v), enumerable: false, configurable: true });
+  }
   function normalize() {
-    if (!state.channels?.length) state.channels = [{ id: uid(), code: newCode(), name: '기본 화면', settings: {}, slides: [] }];
+    if (!state.channels?.length) state.channels = [{ id: uid(), code: newCode(), name: '기본 화면', settings: {} }];
+    if (!state.library) {
+      // 예전 자료(화면마다 세트·슬라이드를 따로 가짐) → 보관함 하나로 합침
+      const lib = { sets: [], slides: [] };
+      for (const ch of state.channels) {
+        const old = Array.isArray(ch.sets) && ch.sets.length ? ch.sets : [{ id: 'set-' + uid(), name: '기본', on: true }];
+        const names = new Set(lib.sets.map((x) => x.name));
+        for (const x of old) lib.sets.push({ id: x.id, name: names.has(x.name) ? `${x.name} (${ch.name})` : x.name });
+        ch.onSets = old.filter((x) => x.on !== false).map((x) => x.id);
+        for (const sl of ch.slides || []) { if (!old.some((x) => x.id === sl.setId)) sl.setId = old[0].id; lib.slides.push(sl); }
+      }
+      state.library = lib;
+    }
+    const lib = state.library;
+    lib.sets = Array.isArray(lib.sets) ? lib.sets : [];
+    lib.slides = Array.isArray(lib.slides) ? lib.slides : [];
+    if (!lib.sets.length) lib.sets.push({ id: 'set-' + uid(), name: '기본' });
+    lib.sets.forEach((x) => delete x.on);
+    for (const sl of lib.slides) {
+      sl.schedule = sl.schedule || {};
+      if (sl.enabled === undefined) sl.enabled = true;
+      if (!lib.sets.some((x) => x.id === sl.setId)) sl.setId = lib.sets[0].id;
+    }
     for (const ch of state.channels) {
       ch.settings = S.settingsOf(ch);
-      ch.slides = ch.slides || [];
-      for (const s of ch.slides) { s.schedule = s.schedule || {}; if (s.enabled === undefined) s.enabled = true; }
-      ensureSets(ch);
+      ch.onSets = Array.isArray(ch.onSets) ? ch.onSets.filter((id) => lib.sets.some((x) => x.id === id)) : [lib.sets[0].id];
+      attachLib(ch);
     }
+    sortBySets(state.channels[0]);
     if (!state.channels.some((c) => c.id === curId)) curId = state.channels[0].id;
   }
-  /* ---------- 세트 ---------- */
-  // 화면(채널)마다 sets [{id, name, on}], 슬라이드마다 setId. ch.slides는 늘 세트 순서대로 모아 둠
-  function ensureSets(ch) {
-    if (!Array.isArray(ch.sets) || !ch.sets.length) ch.sets = [{ id: 'set-' + uid(), name: '기본', on: true }];
-    const first = ch.sets[0].id;
-    for (const s of ch.slides) if (!ch.sets.some((x) => x.id === s.setId)) s.setId = first;
-    sortBySets(ch);
-  }
+  // 이 화면에서 세트가 켜져 있나
+  const isOn = (ch, x) => ch.onSets.includes(x.id);
+  function setOn(ch, x, on) { ch.onSets = ch.onSets.filter((id) => id !== x.id); if (on) ch.onSets.push(x.id); }
+  const setOnly = (ch, id) => (ch.onSets = [id]);
+  // TV·미리보기·재생 계산용: 예전 모양(세트마다 on)으로 펼친 화면
+  const viewOf = (ch) => Object.assign(clone(ch), { sets: ch.sets.map((x) => ({ id: x.id, name: x.name, on: isOn(ch, x) })), slides: ch.slides });
+
   function sortBySets(ch) {
     const order = new Map(ch.sets.map((x, i) => [x.id, i]));
     ch.slides = ch.slides.map((s, i) => ({ s, i })).sort((a, b) => (order.get(a.s.setId) - order.get(b.s.setId)) || a.i - b.i).map((x) => x.s);
@@ -81,7 +111,7 @@
   const SET_COLORS = ['#2f6fdb', '#1f9d6b', '#e8710a', '#8e44c9', '#d6336c', '#0e9aa7', '#7a5c2e', '#4d5bd6'];
   const setColor = (ch, id) => SET_COLORS[Math.max(0, ch.sets.findIndex((x) => x.id === id)) % SET_COLORS.length];
   const slidesIn = (ch, id) => ch.slides.filter((s) => s.setId === id);
-  const onSetNames = (ch) => ch.sets.filter((x) => x.on).map((x) => x.name);
+  const onSetNames = (ch) => ch.sets.filter((x) => isOn(ch, x)).map((x) => x.name);
 
   function newCode() {
     const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -254,7 +284,7 @@
   function pushPreview(now) {
     if (!previewReady || !state) return;
     clearTimeout(previewT);
-    const view = previewDevice ? S.forDevice(cur(), previewDevice) : cur();
+    const view = previewDevice ? S.forDevice(viewOf(cur()), previewDevice) : viewOf(cur());
     const send = () => frame.contentWindow.postMessage({ type: 'channel', channel: clone(view), sleepPreview: $('#sleepPreview').checked, deviceName: previewDevice ? previewLabel : '' }, location.origin);
     const tag = $('#previewAs');
     if (tag) { tag.hidden = !previewDevice; tag.innerHTML = previewDevice ? `‘${esc(previewLabel)}’ 기준으로 보는 중 <button class="btn small ghost" id="previewReset">원래대로</button>` : ''; const rb = $('#previewReset'); if (rb) rb.onclick = () => { previewDevice = null; pushPreview(true); }; }
@@ -457,7 +487,8 @@
 
   function cycleSeconds(ch) {
     const st = ch.settings, now = new Date();
-    return ch.slides.filter((s) => S.isPlayable(s, now, ch)).reduce((a, s) => a + (s.type === 'video' ? s.dur || 0 : s.seconds || st.interval), 0);
+    const v = viewOf(ch);
+    return ch.slides.filter((s) => S.isPlayable(s, now, v)).reduce((a, s) => a + (s.type === 'video' ? s.dur || 0 : s.seconds || st.interval), 0);
   }
   function fmtLong(sec) { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m ? `${m}분${s ? ' ' + s + '초' : ''}` : `${s}초`; }
 
@@ -522,7 +553,7 @@
     const ch = cur();
     const m = document.createElement('div');
     m.className = 'menu';
-    m.innerHTML = ch.sets.map((x) => `<button data-set="${x.id}">${ic(mode === 'mvset' ? 'box' : 'copy')} ‘${esc(x.name)}’${x.on ? '' : ' (꺼짐)'}</button>`).join('');
+    m.innerHTML = ch.sets.map((x) => `<button data-set="${x.id}">${ic(mode === 'mvset' ? 'box' : 'copy')} ‘${esc(x.name)}’${isOn(ch, x) ? '' : ' (꺼짐)'}</button>`).join('');
     btn.parentElement.appendChild(m);
     openMenu = m;
     const r = m.getBoundingClientRect();
@@ -576,19 +607,19 @@
   let uploadSetId = null;
 
   function setsCardHtml(ch) {
-    const onCount = ch.sets.filter((x) => x.on).length;
+    const onCount = ch.sets.filter((x) => isOn(ch, x)).length;
     return `<div class="card sets-card">
-      <div class="card-head"><h2>${ic('box')} 세트 <span class="sub">TV에는 <b>켜진 세트</b>의 슬라이드만 나와요</span></h2>
+      <div class="card-head"><h2>${ic('box')} 세트 <span class="sub">‘${esc(ch.name)}’ 화면에는 <b>켜진 세트</b>만 나와요 · 세트와 슬라이드는 모든 화면이 함께 써요</span></h2>
         <button class="btn small" id="addSet">${ic('plus')} 새 세트</button></div>
       <div class="set-rows">${ch.sets.map((x) => {
         const n = slidesIn(ch, x.id).length;
-        return `<div class="set-row ${x.on ? 'on' : ''}" data-set="${x.id}" style="--sc:${setColor(ch, x.id)}">
+        return `<div class="set-row ${isOn(ch, x) ? 'on' : ''}" data-set="${x.id}" style="--sc:${setColor(ch, x.id)}">
           <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
-          <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${x.on ? 'checked' : ''}><span class="tg"></span><span class="sr">${esc(x.name)} 켜기</span></label>
+          <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${isOn(ch, x) ? 'checked' : ''}><span class="tg"></span><span class="sr">${esc(x.name)} 켜기</span></label>
           <button class="set-name-btn" data-jump title="이 세트 슬라이드로 가기"><b>${esc(x.name)}</b></button>
           <span class="muted small-text">슬라이드 ${n}개</span>
-          <span class="set-state ${x.on ? 'on' : ''}">${x.on ? ic('play') + ' 켜짐' : '꺼짐'}</span>
-          ${ch.sets.length > 1 && !(x.on && onCount === 1) ? `<button class="btn small" data-solo>이 세트만 켜기</button>` : '<span></span>'}
+          <span class="set-state ${isOn(ch, x) ? 'on' : ''}">${isOn(ch, x) ? ic('play') + ' 켜짐' : '꺼짐'}</span>
+          ${ch.sets.length > 1 && !(isOn(ch, x) && onCount === 1) ? `<button class="btn small" data-solo>이 세트만 켜기</button>` : '<span></span>'}
         </div>`;
       }).join('')}</div>
       ${onCount === 0 ? `<p class="note warn">${ic('warn')} 켜진 세트가 없어서 TV에 아무것도 나오지 않아요.</p>` : ''}
@@ -598,8 +629,9 @@
 
   function renderSlides(p) {
     const ch = cur(), st = ch.settings, now = new Date();
-    if (!uploadSetId || !setById(ch, uploadSetId)) uploadSetId = (ch.sets.find((x) => x.on) || ch.sets[0]).id;
-    const playing = ch.slides.filter((s) => S.isPlayable(s, now, ch)).length;
+    if (!uploadSetId || !setById(ch, uploadSetId)) uploadSetId = (ch.sets.find((x) => isOn(ch, x)) || ch.sets[0]).id;
+    const v = viewOf(ch);
+    const playing = ch.slides.filter((s) => S.isPlayable(s, now, v)).length;
     p.innerHTML = `
       <div class="summary">
         <span class="pill">슬라이드 <b>${ch.slides.length}</b>개</span>
@@ -614,23 +646,23 @@
           <span>여러 개를 한 번에 올릴 수 있어요 · 사진 JPG·PNG·GIF, 영상 MP4(150MB까지) · 가장 잘 맞는 크기 1920×1080(16:9)</span>
         </div>
         <div class="row up-target"><label for="upSet">올린 파일을 넣을 세트</label>
-          <select id="upSet" class="inp">${ch.sets.map((x) => `<option value="${x.id}" ${x.id === uploadSetId ? 'selected' : ''}>${esc(x.name)}${x.on ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
+          <select id="upSet" class="inp">${ch.sets.map((x) => `<option value="${x.id}" ${x.id === uploadSetId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
         <div class="uploads" id="uploads"></div>
       </div>
       ${ch.slides.length ? selectBarHtml(ch) : ''}
       <div class="slides" id="slideList">${ch.sets.map((x, si) => {
         const list = slidesIn(ch, x.id);
         const closed = collapsedSets.has(x.id);
-        return `<section class="set-sec ${x.on ? '' : 'set-off'}" data-set="${x.id}" id="sec-${x.id}" style="--sc:${setColor(ch, x.id)}">
+        return `<section class="set-sec ${isOn(ch, x) ? '' : 'set-off'}" data-set="${x.id}" id="sec-${x.id}" style="--sc:${setColor(ch, x.id)}">
           <div class="set-head">
             <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
             <label class="set-all" title="이 세트의 사진 모두 고르기"><input type="checkbox" data-setall ${list.length ? '' : 'disabled'} aria-label="‘${esc(x.name)}’ 세트 모두 고르기"></label>
             <button class="icon-btn" data-collapse title="${closed ? '펼치기' : '접기'}" aria-expanded="${!closed}">${ic(closed ? 'down' : 'up')}</button>
             <input class="set-name" value="${esc(x.name)}" data-setname maxlength="30" aria-label="세트 이름">
             <span class="muted small-text">${list.length}개</span>
-            <span class="set-state ${x.on ? 'on' : ''}">${x.on ? ic('play') + ' 켜짐' : '꺼짐'}</span>
+            <span class="set-state ${isOn(ch, x) ? 'on' : ''}">${isOn(ch, x) ? ic('play') + ' 켜짐' : '꺼짐'}</span>
             <span class="grow"></span>
-            <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${x.on ? 'checked' : ''}><span class="tg"></span><span class="sr">켜기</span></label>
+            <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${isOn(ch, x) ? 'checked' : ''}><span class="tg"></span><span class="sr">켜기</span></label>
             <div class="menu-wrap"><button class="icon-btn" data-setmenu title="세트 메뉴">${ic('more')}</button></div>
           </div>
           ${closed ? '' : list.length ? `<div class="set-body">${list.map((sl, i) => slideHtml(sl, i, st, ch, list.length)).join('')}</div>`
@@ -733,7 +765,7 @@
     $('#addSet').onclick = async () => {
       const name = await ask({ title: '새 세트 만들기', text: '예: 학교 행사일, 평상시, 방학 중. 새 세트는 <b>꺼진 채로</b> 만들어져요. 슬라이드를 넣은 뒤 켜 주세요.', ok: '만들기', input: '' });
       if (!name) return;
-      const x = { id: 'set-' + uid(), name, on: false };
+      const x = { id: 'set-' + uid(), name };
       ch.sets.push(x);
       uploadSetId = x.id;
       changed({ render: true });
@@ -741,13 +773,13 @@
     };
     $('#upSet').onchange = (e) => { uploadSetId = e.target.value; };
     $$('[data-setsw]', p).forEach((b) => (b.onchange = () => {
-      const x = setOf(b); x.on = b.checked;
+      const x = setOf(b); setOn(ch, x, b.checked);
       changed({ render: true });
-      toast(`‘${x.name}’ 세트를 ${x.on ? '켰어요' : '껐어요'}. TV에는 1~2분 안에 반영돼요.`);
+      toast(`‘${ch.name}’ 화면에서 ‘${x.name}’ 세트를 ${b.checked ? '켰어요' : '껐어요'}. TV에는 1~2분 안에 반영돼요.`);
     }));
     $$('[data-solo]', p).forEach((b) => (b.onclick = () => {
       const x = setOf(b);
-      ch.sets.forEach((y) => (y.on = y.id === x.id));
+      setOnly(ch, x.id);
       changed({ render: true });
       toast(`이제 ‘${x.name}’ 세트만 나와요. TV에는 1~2분 안에 반영돼요.`);
     }));
@@ -793,10 +825,10 @@
       e.stopPropagation();
       closeMenu();
       const act = b.dataset.m;
-      if (act === 'solo') { ch.sets.forEach((y) => (y.on = y.id === x.id)); changed({ render: true }); toast(`이제 ‘${x.name}’ 세트만 나와요.`); }
+      if (act === 'solo') { setOnly(ch, x.id); changed({ render: true }); toast(`이제 ‘${x.name}’ 세트만 나와요.`); }
       if (act === 'rename') { const inp = document.querySelector(`#sec-${x.id} [data-setname]`); if (inp) { inp.focus(); inp.select(); } }
       if (act === 'dup') {
-        const y = { id: 'set-' + uid(), name: x.name + ' 복사본', on: false };
+        const y = { id: 'set-' + uid(), name: x.name + ' 복사본' };
         ch.sets.splice(i + 1, 0, y);
         slidesIn(ch, x.id).forEach((sl) => ch.slides.push({ ...clone(sl), id: uid(), setId: y.id }));
         sortBySets(ch);
@@ -810,11 +842,11 @@
         changed({ render: true });
       }
       if (act === 'del') {
-        if (n && !(await ask({ title: `‘${x.name}’ 세트를 지울까요?`, text: `이 세트의 슬라이드 <b>${n}개</b>도 함께 빠져요. 지운 뒤 10초 안에는 되돌릴 수 있어요.`, ok: '세트 지우기', danger: true }))) return;
+        if (n && !(await ask({ title: `‘${x.name}’ 세트를 지울까요?`, text: `이 세트의 슬라이드 <b>${n}개</b>도 함께 빠지고, <b>모든 화면</b>에서 사라져요. 지운 뒤 10초 안에는 되돌릴 수 있어요.`, ok: '세트 지우기', danger: true }))) return;
         const removed = slidesIn(ch, x.id);
         ch.sets.splice(i, 1);
         ch.slides = ch.slides.filter((sl) => sl.setId !== x.id);
-        if (!ch.sets.some((y) => y.on) && ch.sets.length) toast('켜진 세트가 없어요. TV에 나올 세트를 켜 주세요.');
+        if (!ch.sets.some((y) => isOn(ch, y)) && ch.sets.length) toast('켜진 세트가 없어요. TV에 나올 세트를 켜 주세요.');
         changed({ render: true });
         toast(`‘${x.name}’ 세트를 지웠어요.`, { label: '되돌리기', run: () => {
           ch.sets.splice(Math.min(i, ch.sets.length), 0, x);
@@ -827,7 +859,7 @@
   }
 
   function slideHtml(s, i, st, ch, total) {
-    const status = S.slideStatus(s, new Date(), ch);
+    const status = S.slideStatus(s, new Date(), { sets: ch.sets.map((x) => ({ id: x.id, on: isOn(ch, x) })) });
     const ratio = s.w && s.h ? s.w / s.h : 16 / 9;
     const off169 = Math.abs(ratio - 16 / 9) > 0.03;
     const fitMode = s.fit || st.fit;
@@ -1108,7 +1140,6 @@
 
   function showSlideMenu(btn, ch, i, s) {
     closeMenu();
-    const others = state.channels.filter((c) => c.id !== ch.id);
     const group = slidesIn(ch, s.setId);
     const gi = group.indexOf(s);
     const otherSets = ch.sets.filter((x) => x.id !== s.setId);
@@ -1123,7 +1154,7 @@
       <button data-m="bottom" ${gi === group.length - 1 ? 'disabled' : ''}>${ic('down')} 세트 맨 아래로</button>
       ${otherSets.length ? '<hr>' + otherSets.map((x) => `<button data-m="mvset" data-set="${x.id}">${ic('box')} ‘${esc(x.name)}’ 세트로 옮기기</button>`).join('')
         + otherSets.map((x) => `<button data-m="cpset" data-set="${x.id}">${ic('copy')} ‘${esc(x.name)}’ 세트에도 넣기</button>`).join('') : ''}
-      ${others.length ? '<hr>' + others.map((c) => `<button data-m="copy" data-to="${c.id}">${ic('copy')} ‘${esc(c.name)}’ 화면에도 넣기</button>`).join('') : ''}
+
       <hr>
       <button data-m="del" class="danger">${ic('trash')} 지우기</button>`;
     btn.parentElement.appendChild(m);
@@ -1146,12 +1177,7 @@
       if (act === 'bottom') reinsert(group[group.length - 1], false);
       if (act === 'mvset') { s.setId = b.dataset.set; sortBySets(ch); changed({ render: true }); toast(`‘${setById(ch, s.setId).name}’ 세트로 옮겼어요.`); }
       if (act === 'cpset') { ch.slides.push({ ...clone(s), id: uid(), setId: b.dataset.set }); sortBySets(ch); changed({ render: true }); toast(`‘${setById(ch, b.dataset.set).name}’ 세트 맨 뒤에도 넣었어요. 사진 파일은 같은 것을 써요.`); }
-      if (act === 'copy') {
-        const to = state.channels.find((c) => c.id === b.dataset.to);
-        to.slides.push({ ...clone(s), id: uid(), setId: to.sets[0].id });
-        changed();
-        toast(`‘${to.name}’ 화면 맨 뒤에 넣었어요.`);
-      }
+
       if (act === 'del') {
         const removed = ch.slides.splice(i, 1)[0];
         openDetails.delete(removed.id);
@@ -1477,7 +1503,7 @@
     });
     $$('[data-devmode]', box).forEach((b) => (b.onclick = () => {
       const id = devOf(b), c = devCfg(ch, id);
-      if (b.dataset.devmode === 'custom') { if (!Array.isArray(c.sets)) c.sets = ch.sets.filter((x) => x.on).map((x) => x.id); }
+      if (b.dataset.devmode === 'custom') { if (!Array.isArray(c.sets)) c.sets = ch.sets.filter((x) => isOn(ch, x)).map((x) => x.id); }
       else c.sets = null;
       changed(); drawDevices();
       if (previewDevice === id) pushPreview(true);
@@ -1522,15 +1548,16 @@
 
   /* ================= 관리 탭 ================= */
   async function addChannel() {
-    const name = await ask({ title: '새 화면 추가', text: 'TV마다 다른 내용을 보여 줄 때 화면을 하나씩 만들어요. 이름을 정해 주세요. (예: 1층 현관, 늘봄교실)', ok: '만들기', input: '' });
+    const name = await ask({ title: '새 화면 추가', text: '세트와 슬라이드는 지금 있는 것을 그대로 함께 써요. 새 화면에서는 보여 줄 세트만 켜면 돼요. 이름을 정해 주세요. (예: 1층 현관, 늘봄교실)', ok: '만들기', input: '' });
     if (!name) return;
-    const ch = { id: uid(), code: newCode(), name, settings: clone(cur().settings), sets: [{ id: 'set-' + uid(), name: '기본', on: true }], slides: [] };
+    const ch = { id: uid(), code: newCode(), name, settings: clone(cur().settings), onSets: cur().onSets.slice(), devices: {} };
+    attachLib(ch);
     state.channels.push(ch);
     curId = ch.id; localStorage.setItem('sg-cur', curId);
     changed({ header: true });
     setTab('slides');
     pushPreview(true);
-    toast(`‘${name}’ 화면을 만들었어요. 꾸미기 설정은 앞 화면 것을 그대로 가져왔어요.`);
+    toast(`‘${name}’ 화면을 만들었어요. 켜진 세트와 꾸미기 설정은 앞 화면과 같게 시작해요. 세트 켜기/끄기로 바꿔 주세요.`, null, 8000);
   }
   function renderManage(p) {
     const ch = cur();
@@ -1540,7 +1567,7 @@
         <div class="ch-list">${state.channels.map((c) => `
           <div class="ch-item ${c.id === ch.id ? 'cur' : ''}" data-ch="${c.id}">
             <input class="inp" value="${esc(c.name)}" data-chname aria-label="화면 이름" maxlength="30">
-            <span class="code muted small-text">코드 ${c.code} · 슬라이드 ${c.slides.length}개</span>
+            <span class="code muted small-text">코드 ${c.code} · 켜진 세트 ${c.onSets.length ? c.sets.filter((x) => c.onSets.includes(x.id)).map((x) => esc(x.name)).join(', ') : '없음'}</span>
             <div class="row" style="gap:4px">
               ${c.id === ch.id ? '<span class="chip playing">고치는 중</span>' : `<button class="btn small" data-chgo>고르기</button>`}
               <button class="icon-btn" data-chdup title="복제">${ic('copy')}</button>
@@ -1579,15 +1606,15 @@
     p.querySelectorAll('[data-chgo]').forEach((b) => (b.onclick = () => { curId = b.closest('[data-ch]').dataset.ch; localStorage.setItem('sg-cur', curId); renderHeader(); renderPanel(); pushPreview(true); }));
     p.querySelectorAll('[data-chdup]').forEach((b) => (b.onclick = () => {
       const c = state.channels.find((x) => x.id === b.closest('[data-ch]').dataset.ch);
-      const n = { ...clone(c), id: uid(), code: newCode(), name: c.name + ' 복사본' };
-      n.slides.forEach((s) => (s.id = uid()));
+      const n = { ...clone(c), id: uid(), code: newCode(), name: c.name + ' 복사본', onSets: c.onSets.slice(), devices: {} };
+      attachLib(n);
       state.channels.push(n);
       changed({ render: true, header: true });
       toast(`‘${n.name}’을 만들었어요. 새 코드 ${n.code}`);
     }));
     p.querySelectorAll('[data-chdel]').forEach((b) => (b.onclick = async () => {
       const c = state.channels.find((x) => x.id === b.closest('[data-ch]').dataset.ch);
-      if (!(await ask({ title: `‘${c.name}’ 화면을 지울까요?`, text: `슬라이드 ${c.slides.length}개도 함께 빠지고, 코드 <b>${c.code}</b>로 연결된 TV는 재생을 멈춰요. 하루 안이라면 아래 ‘이전으로 되돌리기’로 살릴 수 있어요.`, ok: '지우기', danger: true }))) return;
+      if (!(await ask({ title: `‘${c.name}’ 화면을 지울까요?`, text: `세트와 슬라이드는 그대로 남아요(다른 화면에서 계속 써요). 코드 <b>${c.code}</b>로 연결된 TV만 재생을 멈춰요. 하루 안이라면 아래 ‘이전으로 되돌리기’로 살릴 수 있어요.`, ok: '지우기', danger: true }))) return;
       state.channels = state.channels.filter((x) => x.id !== c.id);
       if (curId === c.id) curId = state.channels[0].id;
       changed({ render: true, header: true });
@@ -1635,7 +1662,7 @@
       $$('[data-restore]', box).forEach((b) => (b.onclick = async () => {
         const d = b.dataset.restore;
         const x = await api('/api/backups/' + d);
-        const n = x.state.channels.reduce((a, c) => a + (c.slides || []).length, 0);
+        const n = x.state.library ? (x.state.library.slides || []).length : x.state.channels.reduce((a, c) => a + (c.slides || []).length, 0);
         if (!(await ask({ title: `${d} 상태로 되돌릴까요?`, text: `그때의 화면 ${x.state.channels.length}개, 슬라이드 ${n}개로 모두 바뀌어요. 지금 상태는 오늘 날짜 백업으로 남아 있어요. ‘쓰지 않는 파일 정리’를 했다면 일부 사진이 안 나올 수 있어요.`, ok: '되돌리기', danger: true }))) return;
         state = x.state; normalize();
         changed({ header: true });

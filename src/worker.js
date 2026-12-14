@@ -11,7 +11,7 @@
 //   meta:<파일키>              파일 정보(크기·종류·조각 수)
 //   chunk:<파일키>:<n>         파일 조각(최대 20MB)
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const CHUNK_MAX = 25 * 1024 * 1024 - 1024; // KV 값 최대 25MiB
 const BACKUP_DAYS = 16;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
@@ -68,10 +68,22 @@ async function readState(env) {
   const s = await env.KV.get('state', { type: 'json', cacheTtl: 30 });
   return s || defaultState();
 }
+// 세트·슬라이드는 모든 화면이 함께 쓰는 보관함(state.library)에 있음. 화면은 onSets(켤 세트)만 가짐.
+// 예전 자료(화면마다 sets·slides)도 그대로 읽을 수 있게 둘 다 처리
+function channelView(state, ch) {
+  const base = { id: ch.id, code: ch.code, name: ch.name, settings: ch.settings || {}, devices: ch.devices || {} };
+  if (state.library) {
+    const on = new Set(ch.onSets || []);
+    return { ...base, sets: (state.library.sets || []).map((x) => ({ id: x.id, name: x.name, on: on.has(x.id) })), slides: state.library.slides || [] };
+  }
+  return { ...base, sets: ch.sets || [], slides: ch.slides || [] };
+}
 function referencedKeys(state) {
   const keys = new Set();
+  const all = [...((state.library && state.library.slides) || [])];
+  for (const ch of state.channels || []) all.push(...(ch.slides || []));
+  for (const s of all) { if (s.key) keys.add(s.key); if (s.thumbKey) keys.add(s.thumbKey); }
   for (const ch of state.channels || []) {
-    for (const s of ch.slides || []) { if (s.key) keys.add(s.key); if (s.thumbKey) keys.add(s.thumbKey); }
     const st = ch.settings || {};
     if (st.logo?.key) keys.add(st.logo.key);
     if (st.sleep?.imageKey) keys.add(st.sleep.imageKey);
@@ -189,7 +201,7 @@ export default {
         const state = await readState(env);
         const ch = state.channels.find((c) => c.code === code);
         if (!ch) return err('이 화면 코드를 찾을 수 없어요. 관리자 화면의 [TV 연결]에서 코드를 확인해 주세요.', 404);
-        const body = JSON.stringify({ appVersion: APP_VERSION, channel: { id: ch.id, code: ch.code, name: ch.name, settings: ch.settings || {}, sets: ch.sets || [], devices: ch.devices || {}, slides: ch.slides || [] } });
+        const body = JSON.stringify({ appVersion: APP_VERSION, channel: channelView(state, ch) });
         const etag = '"' + b64url(await crypto.subtle.digest('SHA-256', enc.encode(body))).slice(0, 20) + '"';
         if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
         return new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache', etag } });
