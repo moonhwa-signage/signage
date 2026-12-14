@@ -634,6 +634,7 @@
     const playing = ch.slides.filter((s) => S.isPlayable(s, now, v)).length;
     p.innerHTML = `
       <div class="summary">
+        <span class="pill order-pill">넘기는 순서 ${segS('shuffle', [[false, '차례대로'], [true, '무작위']])}</span>
         <span class="pill">슬라이드 <b>${ch.slides.length}</b>개</span>
         <span class="pill">지금 재생 <b>${playing}</b>개</span>
         ${playing ? `<span class="pill">한 바퀴 약 <b>${fmtLong(cycleSeconds(ch))}</b></span>` : ''}
@@ -675,6 +676,11 @@
     bindSlideList();
     bindSelectBar();
     bindSets(p);
+    $$('.order-pill [data-seg]', p).forEach((b) => (b.onclick = () => {
+      cur().settings.shuffle = JSON.parse(b.dataset.v);
+      changed({ render: true });
+      toast(`‘${cur().name}’ 화면은 이제 ${cur().settings.shuffle ? '무작위로' : '차례대로'} 넘어가요.`);
+    }));
   }
 
   /* ---------- 세트 순서 끌어서 바꾸기 (세트 카드 줄, 세트 묶음 머리 모두) ---------- */
@@ -1234,6 +1240,28 @@
   }
   const F = (label, html, hint) => `<div class="field"><span class="lbl">${label}</span>${html}</div>${hint ? `<div class="field"><span></span><span class="hint" style="margin:0">${hint}</span></div>` : ''}`;
 
+  // 한 줄 문구 목록 (예전 자료는 text의 줄을 목록으로 바꿈). 옛 TV를 위해 text에도 켜진 문구를 줄로 넣어 둠
+  function tickerItems(st) {
+    if (!Array.isArray(st.ticker.items)) st.ticker.items = String(st.ticker.text || '').split('\n').map((x) => x.trim()).filter(Boolean).map((text) => ({ text, on: true }));
+    if (!st.ticker.items.length) st.ticker.items.push({ text: '', on: true });
+    return st.ticker.items;
+  }
+  const syncTickerText = (st) => (st.ticker.text = S.tickerLines(st.ticker).join('\n'));
+  function bindTicker(p) {
+    const st = cur().settings;
+    const idx = (el) => Number(el.closest('[data-tk]').dataset.tk);
+    $$('[data-tktext]', p).forEach((inp) => (inp.oninput = () => { tickerItems(st)[idx(inp)].text = inp.value; syncTickerText(st); changed(); }));
+    $$('[data-tkon]', p).forEach((cb) => (cb.onchange = () => { tickerItems(st)[idx(cb)].on = cb.checked; syncTickerText(st); changed({ render: true }); }));
+    $$('[data-tkdel]', p).forEach((b) => (b.onclick = () => {
+      const i = idx(b), items = tickerItems(st), [x] = items.splice(i, 1);
+      syncTickerText(st); changed({ render: true });
+      if (x.text.trim()) toast('문구를 지웠어요.', { label: '되돌리기', run: () => { items.splice(i, 0, x); syncTickerText(st); changed({ render: true }); } }, 8000);
+    }));
+    $$('[data-tkup]', p).forEach((b) => (b.onclick = () => { const i = idx(b), it = tickerItems(st); [it[i - 1], it[i]] = [it[i], it[i - 1]]; syncTickerText(st); changed({ render: true }); }));
+    const add = p.querySelector('[data-tkadd]');
+    if (add) add.onclick = () => { tickerItems(st).push({ text: '', on: true }); changed({ render: true }); setTimeout(() => { const l = $$('[data-tktext]', p); l[l.length - 1]?.focus(); }, 30); };
+  }
+
   function renderLook(p) {
     const st = cur().settings;
     const logoUrl = st.logo.key ? '/media/' + st.logo.key : '';
@@ -1267,7 +1295,12 @@
         ${F('배경 상자', `<div class="row">${C.check('weather.box', '어두운 상자 깔기')}${st.weather.box ? C.slider('weather.boxOpacity', 10, 90, 5, 'pct') : ''}</div>`)}
       `, 'weather.show')}
       ${section('ticker', 'text', '한 줄 문구', '자막 띠', `
-        ${F('문구', `<textarea class="inp" data-path="ticker.text" data-type="str" placeholder="예: 12월 19일(금)은 방과후 학부모 공개수업이 있습니다.&#10;한 줄에 하나씩 쓰면 번갈아 나와요.">${esc(st.ticker.text)}</textarea>`, '여러 줄을 쓰면 ‘흐르기’는 이어서, ‘고정’은 8초마다 번갈아 보여 줘요.')}
+        ${F('문구', `<div class="tk-list">${tickerItems(st).map((x, i) => `<div class="tk-item ${x.on === false ? 'off' : ''}" data-tk="${i}">
+            <label class="switch" title="이 문구 보이기"><input type="checkbox" data-tkon ${x.on === false ? '' : 'checked'}><span class="tg"></span><span class="sr">보이기</span></label>
+            <input class="inp" data-tktext value="${esc(x.text)}" maxlength="200" placeholder="예: 12월 19일(금)은 방과후 학부모 공개수업이 있습니다.">
+            <button type="button" class="icon-btn" data-tkup ${i === 0 ? 'disabled' : ''} title="위로">${ic('up')}</button>
+            <button type="button" class="icon-btn" data-tkdel title="지우기">${ic('trash')}</button></div>`).join('')}
+            <button type="button" class="btn small" data-tkadd>${ic('plus')} 문구 추가</button></div>`, '켜진 문구가 여러 개면 ‘흐르기’는 이어서, ‘고정’은 8초마다 번갈아 보여 줘요. 스위치로 잠깐 빼 둘 수 있어요.')}
         ${F('방식', segS('ticker.mode', [['scroll', '오른쪽→왼쪽 흐르기'], ['fixed', '고정']]))}
         ${st.ticker.mode === 'scroll' ? F('흐르는 속도', C.slider('ticker.speed', 1, 5, 1, 'speed')) : F('정렬', segS('ticker.align', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]))}
         ${F('위치', segS('ticker.pos', [['top', '화면 위'], ['bottom', '화면 아래']]))}
@@ -1294,6 +1327,7 @@
         ${F('바탕색', C.color('bgColor', ['#000000', '#ffffff', '#16325c']))}
       `)}`;
     bindLook(p);
+    bindTicker(p);
   }
 
   function bindLook(p) {
@@ -1340,7 +1374,7 @@
           if ('enabled' in D[k]) st[k].enabled = prev.enabled;
           if (k === 'logo') Object.assign(st.logo, { key: prev.key, w: prev.w, h: prev.h });
           if (k === 'sleep') st.sleep.imageKey = prev.imageKey;
-          if (k === 'ticker') st.ticker.text = prev.text;
+          if (k === 'ticker') { st.ticker.text = prev.text; st.ticker.items = prev.items; }
         }
         changed({ render: true });
         toast('이 부분을 처음 값으로 되돌렸어요.');

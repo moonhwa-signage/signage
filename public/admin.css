@@ -355,3 +355,11 @@ body.dragging-slides * { cursor: grabbing !important; }
 .set-row.dragging, .set-sec.dragging { opacity: .4; }
 .set-drop-before { box-shadow: 0 -4px 0 var(--navy); }
 .set-drop-after { box-shadow: 0 4px 0 var(--navy); }
+
+.order-pill { padding: 3px 4px 3px 12px; }
+.order-pill .seg button { padding: 4px 12px; min-height: 30px; }
+.tk-list { display: grid; gap: 8px; }
+.tk-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.tk-item.off [data-tktext] { opacity: .5; text-decoration: line-through; }
+.tk-list > .btn { justify-self: start; }
+.icon-btn:disabled { opacity: .3; cursor: default; }

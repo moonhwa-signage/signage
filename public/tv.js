@@ -375,7 +375,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
           const d = document.createElement("div");
           d.className = "corner";
           d.dataset.pos = pos;
-          if (st.ticker.show && st.ticker.text.trim()) {
+          if (st.ticker.show && S.tickerLines(st.ticker).length) {
             if (st.ticker.pos === "top" && pos[0] === "t") d.classList.add("under-ticker");
             if (st.ticker.pos === "bottom" && pos[0] === "b") d.classList.add("over-ticker");
           }
@@ -466,14 +466,14 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     const dev = !PREVIEW && channel.devices ? channel.devices[deviceId()] : null;
     const name = PREVIEW ? previewName : dev && dev.name;
     el.textContent = (name ? name + " \xB7 " : "") + (channel.code || code);
-    el.classList.toggle("under-ticker", !!(st.ticker.show && st.ticker.text.trim() && st.ticker.pos === "top"));
+    el.classList.toggle("under-ticker", !!(st.ticker.show && S.tickerLines(st.ticker).length && st.ticker.pos === "top"));
     el.hidden = false;
   }
   let tickerSig = "", tickerRotate = null, tickerAnim = null;
   function renderTicker() {
     const tk = st.ticker;
     const el = $("#ticker"), inner = el.querySelector(".ticker-in");
-    const lines = (tk.text || "").split("\n").map((x) => x.trim()).filter(Boolean);
+    const lines = S.tickerLines(tk);
     const on = tk.show && lines.length;
     const height = Math.round(tk.size * 1.75);
     stage.style.setProperty("--tk", on ? height + "px" : "0px");
