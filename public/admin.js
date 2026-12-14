@@ -136,6 +136,23 @@
       const r = await api('/api/state'); rev = Math.max(rev, r.rev || 0); clearBanner(); seq++; save();
     };
   }
+  // 서버(배포된 앱) 버전이 이 화면보다 새것이면 알려 줌
+  let newVersion = null;
+  function checkVersion(server) {
+    if (!server || server === S.APP_VERSION || newVersion === server) return;
+    newVersion = server;
+    const badge = $('#verBadge');
+    if (badge) { badge.classList.add('new'); badge.title = `새 버전 v${server}이(가) 나왔어요`; }
+    const b = $('#banner');
+    if (b.dataset.conflict) return;
+    b.hidden = false;
+    b.innerHTML = `${ic('warn')} <span>새 버전 <b>v${esc(server)}</b>이 나왔어요. 지금 보고 있는 화면은 v${esc(S.APP_VERSION)}이에요.</span><button class="btn small" id="reloadNew">새로고침</button>`;
+    $('#reloadNew').onclick = async () => { await save(); location.reload(); };
+  }
+  setInterval(async () => {
+    try { const r = await fetch('/api/version', { cache: 'no-store' }); if (r.ok) checkVersion((await r.json()).version); } catch {}
+  }, 10 * 60 * 1000);
+
   function clearBanner() { const b = $('#banner'); b.hidden = true; b.innerHTML = ''; delete b.dataset.conflict; }
   addEventListener('beforeunload', (e) => {
     if (seq !== savedSeq || uploads.some((u) => u.status === 'up' || u.status === 'wait')) { e.preventDefault(); e.returnValue = ''; }
@@ -169,6 +186,7 @@
   async function loadState() {
     const r = await api('/api/state');
     state = r.state; rev = r.rev || 0;
+    checkVersion(r.appVersion);
     // KV는 바뀐 내용이 퍼지는 데 1분쯤 걸림 → 이 브라우저가 방금 저장한 내용이 더 새것이면 그것을 씀
     try {
       const c = JSON.parse(localStorage.getItem('sg-state-cache') || 'null');
@@ -182,6 +200,7 @@
     catch (e) { if (e.message !== 'AUTH') showLogin(e.message); return; }
     $('#login').hidden = true; $('#app').hidden = false;
     $('#ver').textContent = S.APP_VERSION;
+    $('#verBadge').textContent = 'v' + S.APP_VERSION;
     $('#credit').textContent = CREDIT;
     renderAll();
     if (!rev) { seq++; save(); } // 처음 쓰는 경우 기본 화면 저장
@@ -1225,7 +1244,7 @@
         const fresh = Date.now() - new Date(d.at).getTime() < 35 * 60000;
         const stt = fresh ? (d.sleeping ? '꺼짐 시간(쉬는 중)' : '재생 중') : '연결 끊김';
         return `<div class="device"><span class="dot ${fresh ? (d.sleeping ? 'sleep' : 'on') : ''}" title="${stt}"></span>
-          <div><b>${stt}</b> <span class="muted small-text">· 마지막 신호 ${ago(d.at)}</span><div class="muted small-text">${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app && d.app !== S.APP_VERSION ? ` · 이전 버전 v${esc(d.app)}` : ''}</div></div>
+          <div><b>${stt}</b> <span class="muted small-text">· 마지막 신호 ${ago(d.at)}</span><div class="muted small-text">${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app ? ` · 앱 v${esc(d.app)}${d.app !== S.APP_VERSION ? ' → 곧 새 버전으로 바뀌어요' : ''}` : ''}</div></div>
           ${fresh ? '' : `<button class="btn small ghost" data-forget="${esc(d.deviceId)}">목록에서 빼기</button>`}</div>`;
       }).join('');
       $$('[data-forget]', box).forEach((b) => (b.onclick = async () => { await api(`/api/status?code=${ch.code}&device=${b.dataset.forget}`, { method: 'DELETE' }); loadDevices(); }));
@@ -1268,6 +1287,10 @@
       <div class="card">
         <div class="card-head"><h2>${ic('history')} 이전으로 되돌리기 <span class="sub">날짜별로 약 15일치 보관</span></h2></div>
         <div id="backups" class="list-plain"><span class="muted">불러오는 중…</span></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>${ic('history')} 버전</h2></div>
+        <div class="ver-line"><span class="ver-badge">v${S.APP_VERSION}</span><span class="small-text muted">지금 보고 있는 관리 화면 버전이에요. TV 화면은 새 버전이 배포되면 슬라이드가 넘어갈 때 저절로 바뀌어요. 바뀐 내용은 GitHub 저장소의 README ‘변경 내역’에 있어요.</span></div>
       </div>
       <div class="card">
         <div class="card-head"><h2>${ic('warn')} 비밀번호</h2></div>

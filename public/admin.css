@@ -40,6 +40,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .top { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; color: var(--navy); }
 .brand svg { width: 24px; height: 24px; }
+.ver-badge { font-size: 12px; font-weight: 700; color: var(--navy); background: var(--navy-soft); border: 1px solid #c9d6ea; border-radius: 999px; padding: 2px 9px; letter-spacing: .02em; white-space: nowrap; }
+.ver-badge.new { background: var(--warn-soft); color: var(--warn); border-color: #f0cf9c; }
+.ver-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ch-pick { display: flex; align-items: center; gap: 8px; background: var(--navy-soft); padding: 4px 6px 4px 12px; border-radius: 10px; }
 .ch-pick label { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 .ch-pick select { font-weight: 700; font-size: 16px; color: var(--navy); border: 0; background: transparent; padding: 6px 4px; max-width: 46vw; cursor: pointer; }
@@ -249,7 +252,7 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wr
   .pc-only { display: none; }
   body { font-size: 16px; }
   .top { padding: 8px 12px; gap: 8px; }
-  .brand span { display: none; }
+  .brand .brand-name { display: none; }
   .ch-pick { flex: 1; order: 3; width: 100%; }
   .ch-pick select { max-width: none; flex: 1; }
   .tabs { padding: 0 8px; }
