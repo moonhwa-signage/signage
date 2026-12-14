@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.1.2";
+  const APP_VERSION = "1.2.0";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -88,8 +88,21 @@ var __spreadValues = (a, b) => {
     const t = hm(now), s = start || "00:00", e = end || "24:00";
     return s <= e ? t >= s && t < e : t >= s || t < e;
   }
-  function slideStatus(s, now = /* @__PURE__ */ new Date()) {
+  const DEFAULT_SETS = [{ id: "", name: "\uAE30\uBCF8", on: true }];
+  const setsOf = (ch) => ch && ch.sets && ch.sets.length ? ch.sets : DEFAULT_SETS;
+  function setFor(ch, s) {
+    const ss = setsOf(ch);
+    for (const x of ss) if (x.id === s.setId) return x;
+    return ss[0];
+  }
+  function orderedSlides(ch) {
+    const out = [];
+    for (const st of setsOf(ch)) for (const s of ch && ch.slides || []) if (setFor(ch, s) === st) out.push(s);
+    return out;
+  }
+  function slideStatus(s, now = /* @__PURE__ */ new Date(), ch = null) {
     if (s.enabled === false) return { code: "off", label: "\uAEBC \uB460" };
+    if (ch && setFor(ch, s).on === false) return { code: "setOff", label: "\uC138\uD2B8 \uAEBC\uC9D0" };
     const sc = s.schedule || {};
     const today = ymd(now);
     if (sc.to && today > sc.to) return { code: "ended", label: "\uAE30\uAC04 \uB05D\uB0A8" };
@@ -98,7 +111,7 @@ var __spreadValues = (a, b) => {
     if (!inTime(now, sc.start, sc.end)) return { code: "notNow", label: "".concat(sc.start || "00:00", "~").concat(sc.end || "24:00") };
     return { code: "playing", label: "\uC7AC\uC0DD \uC911" };
   }
-  const isPlayable = (s, now) => slideStatus(s, now).code === "playing";
+  const isPlayable = (s, now, ch) => slideStatus(s, now || /* @__PURE__ */ new Date(), ch).code === "playing";
   function scheduleText(sc) {
     if (!sc) return "";
     const parts = [];
@@ -156,5 +169,5 @@ var __spreadValues = (a, b) => {
     const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16) || 0;
     return "rgba(".concat(n >> 16 & 255, ",").concat(n >> 8 & 255, ",").concat(n & 255, ",").concat(Math.max(0, Math.min(100, opacityPct)) / 100, ")");
   }
-  g.Signage = { APP_VERSION, DEFAULTS, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

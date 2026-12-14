@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.1.2';
+  const APP_VERSION = '1.2.0';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -59,8 +59,24 @@
   }
 
   // 슬라이드 상태: playing | off | waiting(기간 전) | ended(기간 끝) | notToday | notNow
-  function slideStatus(s, now = new Date()) {
+  // 세트: 화면마다 sets [{id, name, on}], 슬라이드마다 setId. 세트가 없는 옛 자료는 '기본' 세트 하나로 봄
+  const DEFAULT_SETS = [{ id: '', name: '기본', on: true }];
+  const setsOf = (ch) => (ch && ch.sets && ch.sets.length ? ch.sets : DEFAULT_SETS);
+  function setFor(ch, s) {
+    const ss = setsOf(ch);
+    for (const x of ss) if (x.id === s.setId) return x;
+    return ss[0];
+  }
+  // 세트 순서 → 세트 안 슬라이드 순서
+  function orderedSlides(ch) {
+    const out = [];
+    for (const st of setsOf(ch)) for (const s of (ch && ch.slides) || []) if (setFor(ch, s) === st) out.push(s);
+    return out;
+  }
+
+  function slideStatus(s, now = new Date(), ch = null) {
     if (s.enabled === false) return { code: 'off', label: '꺼 둠' };
+    if (ch && setFor(ch, s).on === false) return { code: 'setOff', label: '세트 꺼짐' };
     const sc = s.schedule || {};
     const today = ymd(now);
     if (sc.to && today > sc.to) return { code: 'ended', label: '기간 끝남' };
@@ -69,7 +85,7 @@
     if (!inTime(now, sc.start, sc.end)) return { code: 'notNow', label: `${sc.start || '00:00'}~${sc.end || '24:00'}` };
     return { code: 'playing', label: '재생 중' };
   }
-  const isPlayable = (s, now) => slideStatus(s, now).code === 'playing';
+  const isPlayable = (s, now, ch) => slideStatus(s, now || new Date(), ch).code === 'playing';
 
   function scheduleText(sc) {
     if (!sc) return '';
@@ -132,5 +148,5 @@
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(100, opacityPct)) / 100})`;
   }
 
-  g.Signage = { APP_VERSION, DEFAULTS, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

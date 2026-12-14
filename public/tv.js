@@ -131,7 +131,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     checkSleep();
     if (!sleeping) {
       if (!current) next();
-      else if (!(channel.slides || []).some((s) => s.id === current.slide.id && S.isPlayable(s))) next();
+      else if (!(channel.slides || []).some((s) => s.id === current.slide.id && S.isPlayable(s, /* @__PURE__ */ new Date(), channel))) next();
       else refreshCurrentLook();
     }
     prefetchAll();
@@ -150,7 +150,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   }
   function playable() {
     const now = /* @__PURE__ */ new Date();
-    return ((channel == null ? void 0 : channel.slides) || []).filter((s) => s.key && S.isPlayable(s, now));
+    return S.orderedSlides(channel).filter((s) => s.key && S.isPlayable(s, now, channel));
   }
   function pickNext() {
     const list = playable();
@@ -165,7 +165,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       return list.find((s) => s.id === id);
     }
     if (!current) return list[0];
-    const all = channel.slides || [];
+    const all = S.orderedSlides(channel);
     const pos = all.findIndex((s) => s.id === current.slide.id);
     for (let i = 1; i <= all.length; i++) {
       const s = all[(Math.max(pos, -1) + i + all.length) % all.length];

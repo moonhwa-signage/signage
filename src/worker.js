@@ -11,7 +11,7 @@
 //   meta:<파일키>              파일 정보(크기·종류·조각 수)
 //   chunk:<파일키>:<n>         파일 조각(최대 20MB)
 
-const APP_VERSION = '1.1.2';
+const APP_VERSION = '1.2.0';
 const CHUNK_MAX = 25 * 1024 * 1024 - 1024; // KV 값 최대 25MiB
 const BACKUP_DAYS = 16;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
@@ -189,7 +189,7 @@ export default {
         const state = await readState(env);
         const ch = state.channels.find((c) => c.code === code);
         if (!ch) return err('이 화면 코드를 찾을 수 없어요. 관리자 화면의 [TV 연결]에서 코드를 확인해 주세요.', 404);
-        const body = JSON.stringify({ appVersion: APP_VERSION, channel: { id: ch.id, code: ch.code, name: ch.name, settings: ch.settings || {}, slides: ch.slides || [] } });
+        const body = JSON.stringify({ appVersion: APP_VERSION, channel: { id: ch.id, code: ch.code, name: ch.name, settings: ch.settings || {}, sets: ch.sets || [], slides: ch.slides || [] } });
         const etag = '"' + b64url(await crypto.subtle.digest('SHA-256', enc.encode(body))).slice(0, 20) + '"';
         if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
         return new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache', etag } });

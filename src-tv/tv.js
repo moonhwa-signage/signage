@@ -108,7 +108,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     checkSleep();
     if (!sleeping) {
       if (!current) next();
-      else if (!(channel.slides || []).some((s) => s.id === current.slide.id && S.isPlayable(s))) next();
+      else if (!(channel.slides || []).some((s) => s.id === current.slide.id && S.isPlayable(s, new Date(), channel))) next();
       else refreshCurrentLook();
     }
     prefetchAll();
@@ -129,7 +129,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   /* ---------- 재생 순서 ---------- */
   function playable() {
     const now = new Date();
-    return (channel?.slides || []).filter((s) => s.key && S.isPlayable(s, now));
+    return S.orderedSlides(channel).filter((s) => s.key && S.isPlayable(s, now, channel));
   }
   function pickNext() {
     const list = playable();
@@ -145,7 +145,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     }
     if (!current) return list[0];
     // 지금 슬라이드의 원래 순서 다음 것 (꺼진 것은 건너뜀)
-    const all = channel.slides || [];
+    const all = S.orderedSlides(channel); // 세트 순서대로
     const pos = all.findIndex((s) => s.id === current.slide.id);
     for (let i = 1; i <= all.length; i++) {
       const s = all[(Math.max(pos, -1) + i + all.length) % all.length];

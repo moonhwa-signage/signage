@@ -60,9 +60,26 @@
       ch.settings = S.settingsOf(ch);
       ch.slides = ch.slides || [];
       for (const s of ch.slides) { s.schedule = s.schedule || {}; if (s.enabled === undefined) s.enabled = true; }
+      ensureSets(ch);
     }
     if (!state.channels.some((c) => c.id === curId)) curId = state.channels[0].id;
   }
+  /* ---------- 세트 ---------- */
+  // 화면(채널)마다 sets [{id, name, on}], 슬라이드마다 setId. ch.slides는 늘 세트 순서대로 모아 둠
+  function ensureSets(ch) {
+    if (!Array.isArray(ch.sets) || !ch.sets.length) ch.sets = [{ id: 'set-' + uid(), name: '기본', on: true }];
+    const first = ch.sets[0].id;
+    for (const s of ch.slides) if (!ch.sets.some((x) => x.id === s.setId)) s.setId = first;
+    sortBySets(ch);
+  }
+  function sortBySets(ch) {
+    const order = new Map(ch.sets.map((x, i) => [x.id, i]));
+    ch.slides = ch.slides.map((s, i) => ({ s, i })).sort((a, b) => (order.get(a.s.setId) - order.get(b.s.setId)) || a.i - b.i).map((x) => x.s);
+  }
+  const setById = (ch, id) => ch.sets.find((x) => x.id === id);
+  const slidesIn = (ch, id) => ch.slides.filter((s) => s.setId === id);
+  const onSetNames = (ch) => ch.sets.filter((x) => x.on).map((x) => x.name);
+
   function newCode() {
     const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let c;
@@ -340,7 +357,8 @@
   let uploading = false;
   function addFiles(files) {
     const chId = cur().id;
-    for (const f of files) uploads.push({ id: uid(), file: f, chId, name: f.name, pct: 0, status: 'wait', msg: '기다리는 중' });
+    const setId = uploadSetId;
+    for (const f of files) uploads.push({ id: uid(), file: f, chId, setId, name: f.name, pct: 0, status: 'wait', msg: '기다리는 중' });
     renderUploads();
     runUploads();
   }
@@ -366,7 +384,9 @@
             w: p.w, h: p.h, dur: p.dur, enabled: true, seconds: null, fit: null, sound: null, schedule: {}, addedAt: new Date().toISOString(),
           };
           const ch = state.channels.find((c) => c.id === u.chId) || cur();
+          slide.setId = setById(ch, u.setId) ? u.setId : ch.sets[0].id;
           ch.slides.push(slide);
+          sortBySets(ch);
           u.status = 'done'; u.pct = 100; u.msg = p.mov ? '올림 · MOV 영상은 TV에 따라 안 나올 수 있어요' : '올림 ✓';
           changed({ render: tab === 'slides' });
           setTimeout(() => { const i = uploads.indexOf(u); if (i >= 0 && u.status === 'done') { uploads.splice(i, 1); renderUploads(); } }, p.mov ? 12000 : 3000);
@@ -405,7 +425,7 @@
 
   function cycleSeconds(ch) {
     const st = ch.settings, now = new Date();
-    return ch.slides.filter((s) => S.isPlayable(s, now)).reduce((a, s) => a + (s.type === 'video' ? s.dur || 0 : s.seconds || st.interval), 0);
+    return ch.slides.filter((s) => S.isPlayable(s, now, ch)).reduce((a, s) => a + (s.type === 'video' ? s.dur || 0 : s.seconds || st.interval), 0);
   }
   function fmtLong(sec) { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m ? `${m}분${s ? ' ' + s + '초' : ''}` : `${s}초`; }
 
@@ -416,6 +436,7 @@
       <label class="chk"><input type="checkbox" id="selAll" ${all ? 'checked' : ''}> 전체 선택</label>
       <span class="sel-count">${n ? `<b>${n}</b>개 골랐어요` : '<span class="muted">체크해서 여러 개를 한꺼번에 지우거나 켜고 끌 수 있어요</span>'}</span>
       <span class="sel-acts" ${n ? '' : 'hidden'}>
+        ${ch.sets.length > 1 ? `<span class="menu-wrap"><button class="btn small" data-bulk="mvset">${ic('box')} 세트로 옮기기 ▾</button></span><span class="menu-wrap"><button class="btn small" data-bulk="cpset">${ic('copy')} 세트에도 넣기 ▾</button></span>` : ''}
         <button class="btn small" data-bulk="on">켜기</button>
         <button class="btn small" data-bulk="off">끄기</button>
         <button class="btn small danger" data-bulk="del">${ic('trash')} 지우기</button>
@@ -445,7 +466,35 @@
       if (e.target.checked) ch.slides.forEach((s) => selected.add(s.id)); else selected.clear();
       refreshSelection();
     };
-    bar.querySelectorAll('[data-bulk]').forEach((b) => (b.onclick = () => bulk(b.dataset.bulk)));
+    bar.querySelectorAll('[data-bulk]').forEach((b) => (b.onclick = (e) => {
+      if (b.dataset.bulk === 'mvset' || b.dataset.bulk === 'cpset') { e.stopPropagation(); bulkSetMenu(b, b.dataset.bulk); }
+      else bulk(b.dataset.bulk);
+    }));
+  }
+  function bulkSetMenu(btn, mode) {
+    closeMenu();
+    const ch = cur();
+    const m = document.createElement('div');
+    m.className = 'menu';
+    m.innerHTML = ch.sets.map((x) => `<button data-set="${x.id}">${ic(mode === 'mvset' ? 'box' : 'copy')} ‘${esc(x.name)}’${x.on ? '' : ' (꺼짐)'}</button>`).join('');
+    btn.parentElement.appendChild(m);
+    openMenu = m;
+    const r = m.getBoundingClientRect();
+    if (r.bottom > innerHeight - 8) { m.style.top = 'auto'; m.style.bottom = '100%'; }
+    m.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-set]');
+      if (!b) return;
+      e.stopPropagation();
+      closeMenu();
+      const to = setById(ch, b.dataset.set);
+      const picked = ch.slides.filter((s) => selected.has(s.id));
+      if (mode === 'mvset') picked.forEach((s) => (s.setId = to.id));
+      else picked.forEach((s) => ch.slides.push({ ...clone(s), id: uid(), setId: to.id }));
+      sortBySets(ch);
+      selected.clear();
+      changed({ render: true });
+      toast(`${picked.length}개를 ‘${to.name}’ 세트${mode === 'mvset' ? '로 옮겼어요' : '에도 넣었어요'}.`);
+    });
   }
   function bulk(act) {
     const ch = cur();
@@ -477,34 +526,176 @@
     }
   }
 
+  const collapsedSets = new Set();
+  let uploadSetId = null;
+
+  function setsCardHtml(ch) {
+    const onCount = ch.sets.filter((x) => x.on).length;
+    return `<div class="card sets-card">
+      <div class="card-head"><h2>${ic('box')} 세트 <span class="sub">TV에는 <b>켜진 세트</b>의 슬라이드만 나와요</span></h2>
+        <button class="btn small" id="addSet">${ic('plus')} 새 세트</button></div>
+      <div class="set-rows">${ch.sets.map((x) => {
+        const n = slidesIn(ch, x.id).length;
+        return `<div class="set-row ${x.on ? 'on' : ''}" data-set="${x.id}">
+          <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${x.on ? 'checked' : ''}><span class="tg"></span><span class="sr">${esc(x.name)} 켜기</span></label>
+          <button class="set-name-btn" data-jump title="이 세트 슬라이드로 가기"><b>${esc(x.name)}</b></button>
+          <span class="muted small-text">슬라이드 ${n}개</span>
+          <span class="set-state ${x.on ? 'on' : ''}">${x.on ? ic('play') + ' 켜짐' : '꺼짐'}</span>
+          ${ch.sets.length > 1 && !(x.on && onCount === 1) ? `<button class="btn small" data-solo>이 세트만 켜기</button>` : '<span></span>'}
+        </div>`;
+      }).join('')}</div>
+      ${onCount === 0 ? `<p class="note warn">${ic('warn')} 켜진 세트가 없어서 TV에 아무것도 나오지 않아요.</p>` : ''}
+    </div>`;
+  }
+
   function renderSlides(p) {
     const ch = cur(), st = ch.settings, now = new Date();
-    const playing = ch.slides.filter((s) => S.isPlayable(s, now)).length;
+    if (!uploadSetId || !setById(ch, uploadSetId)) uploadSetId = (ch.sets.find((x) => x.on) || ch.sets[0]).id;
+    const playing = ch.slides.filter((s) => S.isPlayable(s, now, ch)).length;
     p.innerHTML = `
       <div class="summary">
         <span class="pill">슬라이드 <b>${ch.slides.length}</b>개</span>
         <span class="pill">지금 재생 <b>${playing}</b>개</span>
         ${playing ? `<span class="pill">한 바퀴 약 <b>${fmtLong(cycleSeconds(ch))}</b></span>` : ''}
       </div>
+      ${setsCardHtml(ch)}
       <div class="card">
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="사진이나 영상 올리기">
           <div class="big-ic">${ic('upload')}</div>
           <b><span class="pc-only">사진·영상을 여기에 끌어다 놓거나, </span>눌러서 사진·영상 고르기</b>
           <span>여러 개를 한 번에 올릴 수 있어요 · 사진 JPG·PNG·GIF, 영상 MP4(150MB까지) · 가장 잘 맞는 크기 1920×1080(16:9)</span>
         </div>
+        <div class="row up-target"><label for="upSet">올린 파일을 넣을 세트</label>
+          <select id="upSet" class="inp">${ch.sets.map((x) => `<option value="${x.id}" ${x.id === uploadSetId ? 'selected' : ''}>${esc(x.name)}${x.on ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
         <div class="uploads" id="uploads"></div>
       </div>
-      ${ch.slides.length ? `${selectBarHtml(ch)}<div class="slides" id="slideList">${ch.slides.map((s, i) => slideHtml(s, i, st)).join('')}</div>
-        <p class="note">순서는 ⋯ 메뉴의 ‘위로·아래로’로 바꿔요<span class="pc-only"> (왼쪽 손잡이 ⋮⋮를 끌어도 돼요)</span>. 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 TV에서 건너뜁니다.</p>`
-      : `<div class="empty"><b>아직 슬라이드가 없어요</b>위 상자에 사진이나 영상을 올리면 자동으로 TV에서 차례대로 넘어가요.</div>`}`;
+      ${ch.slides.length ? selectBarHtml(ch) : ''}
+      <div class="slides" id="slideList">${ch.sets.map((x, si) => {
+        const list = slidesIn(ch, x.id);
+        const closed = collapsedSets.has(x.id);
+        return `<section class="set-sec ${x.on ? '' : 'set-off'}" data-set="${x.id}" id="sec-${x.id}">
+          <div class="set-head">
+            <button class="icon-btn" data-collapse title="${closed ? '펼치기' : '접기'}" aria-expanded="${!closed}">${ic(closed ? 'down' : 'up')}</button>
+            <input class="set-name" value="${esc(x.name)}" data-setname maxlength="30" aria-label="세트 이름">
+            <span class="muted small-text">${list.length}개</span>
+            <span class="set-state ${x.on ? 'on' : ''}">${x.on ? ic('play') + ' 켜짐' : '꺼짐'}</span>
+            <span class="grow"></span>
+            <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${x.on ? 'checked' : ''}><span class="tg"></span><span class="sr">켜기</span></label>
+            <div class="menu-wrap"><button class="icon-btn" data-setmenu title="세트 메뉴">${ic('more')}</button></div>
+          </div>
+          ${closed ? '' : list.length ? `<div class="set-body">${list.map((sl, i) => slideHtml(sl, i, st, ch, list.length)).join('')}</div>`
+            : `<div class="set-drop" data-set="${x.id}">이 세트에는 아직 슬라이드가 없어요. 위에서 ‘${esc(x.name)}’ 세트를 골라 올리거나, 다른 세트의 슬라이드를 여기로 끌어다 놓으세요.</div>`}
+        </section>`;
+      }).join('')}</div>
+      <p class="note">순서는 ⋯ 메뉴의 ‘위로·아래로’로 바꿔요<span class="pc-only"> (왼쪽 손잡이 ⋮⋮를 끌면 다른 세트로도 옮길 수 있어요)</span>. TV는 켜진 세트를 위에서부터 차례로 보여 주고, 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 건너뜁니다.</p>`;
     renderUploads();
     bindDrop();
     bindSlideList();
     bindSelectBar();
+    bindSets(p);
   }
 
-  function slideHtml(s, i, st) {
-    const status = S.slideStatus(s);
+  function bindSets(p) {
+    const ch = cur();
+    const setOf = (el) => setById(ch, el.closest('[data-set]').dataset.set);
+    $('#addSet').onclick = async () => {
+      const name = await ask({ title: '새 세트 만들기', text: '예: 학교 행사일, 평상시, 방학 중. 새 세트는 <b>꺼진 채로</b> 만들어져요. 슬라이드를 넣은 뒤 켜 주세요.', ok: '만들기', input: '' });
+      if (!name) return;
+      const x = { id: 'set-' + uid(), name, on: false };
+      ch.sets.push(x);
+      uploadSetId = x.id;
+      changed({ render: true });
+      toast(`‘${name}’ 세트를 만들었어요. 이제 올리는 파일은 이 세트에 들어가요.`);
+    };
+    $('#upSet').onchange = (e) => { uploadSetId = e.target.value; };
+    $$('[data-setsw]', p).forEach((b) => (b.onchange = () => {
+      const x = setOf(b); x.on = b.checked;
+      changed({ render: true });
+      toast(`‘${x.name}’ 세트를 ${x.on ? '켰어요' : '껐어요'}. TV에는 1~2분 안에 반영돼요.`);
+    }));
+    $$('[data-solo]', p).forEach((b) => (b.onclick = () => {
+      const x = setOf(b);
+      ch.sets.forEach((y) => (y.on = y.id === x.id));
+      changed({ render: true });
+      toast(`이제 ‘${x.name}’ 세트만 나와요. TV에는 1~2분 안에 반영돼요.`);
+    }));
+    $$('[data-jump]', p).forEach((b) => (b.onclick = () => {
+      const id = b.closest('[data-set]').dataset.set;
+      if (collapsedSets.delete(id)) renderPanel();
+      document.getElementById('sec-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    $$('[data-collapse]', p).forEach((b) => (b.onclick = () => {
+      const id = b.closest('[data-set]').dataset.set;
+      collapsedSets.has(id) ? collapsedSets.delete(id) : collapsedSets.add(id);
+      renderPanel();
+    }));
+    $$('[data-setname]', p).forEach((inp) => {
+      inp.onchange = () => { const x = setOf(inp); x.name = inp.value.trim() || x.name; changed({ render: true }); };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
+    });
+    $$('[data-setmenu]', p).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); showSetMenu(b, ch, setOf(b)); }));
+  }
+
+  function showSetMenu(btn, ch, x) {
+    closeMenu();
+    const i = ch.sets.indexOf(x);
+    const n = slidesIn(ch, x.id).length;
+    const m = document.createElement('div');
+    m.className = 'menu';
+    m.innerHTML = `
+      ${ch.sets.length > 1 ? `<button data-m="solo">${ic('play')} 이 세트만 켜기</button>` : ''}
+      <button data-m="rename">${ic('text')} 이름 바꾸기</button>
+      <button data-m="dup">${ic('copy')} 세트 복제 (슬라이드 포함)</button>
+      <hr>
+      <button data-m="up" ${i === 0 ? 'disabled' : ''}>${ic('up')} 세트를 위로</button>
+      <button data-m="down" ${i === ch.sets.length - 1 ? 'disabled' : ''}>${ic('down')} 세트를 아래로</button>
+      <hr>
+      <button data-m="del" class="danger" ${ch.sets.length === 1 ? 'disabled title="세트가 하나뿐이면 지울 수 없어요"' : ''}>${ic('trash')} 세트 지우기${n ? ` (슬라이드 ${n}개 포함)` : ''}</button>`;
+    btn.parentElement.appendChild(m);
+    openMenu = m;
+    const r = m.getBoundingClientRect();
+    if (r.bottom > innerHeight - 8) { m.style.top = 'auto'; m.style.bottom = '100%'; }
+    m.addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-m]');
+      if (!b || b.disabled) return;
+      e.stopPropagation();
+      closeMenu();
+      const act = b.dataset.m;
+      if (act === 'solo') { ch.sets.forEach((y) => (y.on = y.id === x.id)); changed({ render: true }); toast(`이제 ‘${x.name}’ 세트만 나와요.`); }
+      if (act === 'rename') { const inp = document.querySelector(`#sec-${x.id} [data-setname]`); if (inp) { inp.focus(); inp.select(); } }
+      if (act === 'dup') {
+        const y = { id: 'set-' + uid(), name: x.name + ' 복사본', on: false };
+        ch.sets.splice(i + 1, 0, y);
+        slidesIn(ch, x.id).forEach((sl) => ch.slides.push({ ...clone(sl), id: uid(), setId: y.id }));
+        sortBySets(ch);
+        changed({ render: true });
+        toast(`‘${y.name}’ 세트를 꺼진 채로 만들었어요. 사진 파일은 같은 것을 써서 저장 공간이 늘지 않아요.`);
+      }
+      if (act === 'up' || act === 'down') {
+        const j = act === 'up' ? i - 1 : i + 1;
+        [ch.sets[i], ch.sets[j]] = [ch.sets[j], ch.sets[i]];
+        sortBySets(ch);
+        changed({ render: true });
+      }
+      if (act === 'del') {
+        if (n && !(await ask({ title: `‘${x.name}’ 세트를 지울까요?`, text: `이 세트의 슬라이드 <b>${n}개</b>도 함께 빠져요. 지운 뒤 10초 안에는 되돌릴 수 있어요.`, ok: '세트 지우기', danger: true }))) return;
+        const removed = slidesIn(ch, x.id);
+        ch.sets.splice(i, 1);
+        ch.slides = ch.slides.filter((sl) => sl.setId !== x.id);
+        if (!ch.sets.some((y) => y.on) && ch.sets.length) toast('켜진 세트가 없어요. TV에 나올 세트를 켜 주세요.');
+        changed({ render: true });
+        toast(`‘${x.name}’ 세트를 지웠어요.`, { label: '되돌리기', run: () => {
+          ch.sets.splice(Math.min(i, ch.sets.length), 0, x);
+          ch.slides.push(...removed);
+          sortBySets(ch);
+          changed({ render: true });
+        } }, 10000);
+      }
+    });
+  }
+
+  function slideHtml(s, i, st, ch, total) {
+    const status = S.slideStatus(s, new Date(), ch);
     const ratio = s.w && s.h ? s.w / s.h : 16 / 9;
     const off169 = Math.abs(ratio - 16 / 9) > 0.03;
     const fitMode = s.fit || st.fit;
@@ -668,7 +859,9 @@
       if (!dragId) return;
       e.preventDefault();
       const row = e.target.closest('.slide');
-      $$('.slide', list).forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+      $$('.slide, .set-drop', list).forEach((r) => r.classList.remove('drop-before', 'drop-after', 'over'));
+      const empty = e.target.closest('.set-drop');
+      if (empty) empty.classList.add('over');
       if (row && row.dataset.id !== dragId) {
         const r = row.getBoundingClientRect();
         row.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
@@ -678,15 +871,26 @@
       if (!dragId) return;
       e.preventDefault();
       const row = e.target.closest('.slide');
+      const empty = e.target.closest('.set-drop');
       const ch = cur();
       if (row && row.dataset.id !== dragId) {
         const after = row.classList.contains('drop-after');
         const from = ch.slides.findIndex((x) => x.id === dragId);
         const [m] = ch.slides.splice(from, 1);
-        let to = ch.slides.findIndex((x) => x.id === row.dataset.id);
+        const target = ch.slides.find((x) => x.id === row.dataset.id);
+        const moved = m.setId !== target.setId;
+        m.setId = target.setId;
+        let to = ch.slides.indexOf(target);
         if (after) to++;
         ch.slides.splice(to, 0, m);
         changed({ render: true });
+        if (moved) toast(`‘${setById(ch, m.setId).name}’ 세트로 옮겼어요.`);
+      } else if (empty) {
+        const m = ch.slides.find((x) => x.id === dragId);
+        m.setId = empty.dataset.set;
+        sortBySets(ch);
+        changed({ render: true });
+        toast(`‘${setById(ch, m.setId).name}’ 세트로 옮겼어요.`);
       }
       dragId = null;
     });
@@ -700,15 +904,20 @@
   function showSlideMenu(btn, ch, i, s) {
     closeMenu();
     const others = state.channels.filter((c) => c.id !== ch.id);
+    const group = slidesIn(ch, s.setId);
+    const gi = group.indexOf(s);
+    const otherSets = ch.sets.filter((x) => x.id !== s.setId);
     const m = document.createElement('div');
     m.className = 'menu';
     m.innerHTML = `
       <button data-m="preview">${ic('eye')} 미리보기에서 보기</button>
       <hr>
-      <button data-m="top" ${i === 0 ? 'disabled' : ''}>${ic('up')} 맨 위로</button>
-      <button data-m="up" ${i === 0 ? 'disabled' : ''}>${ic('up')} 위로 한 칸</button>
-      <button data-m="down" ${i === ch.slides.length - 1 ? 'disabled' : ''}>${ic('down')} 아래로 한 칸</button>
-      <button data-m="bottom" ${i === ch.slides.length - 1 ? 'disabled' : ''}>${ic('down')} 맨 아래로</button>
+      <button data-m="top" ${gi === 0 ? 'disabled' : ''}>${ic('up')} 세트 맨 위로</button>
+      <button data-m="up" ${gi === 0 ? 'disabled' : ''}>${ic('up')} 위로 한 칸</button>
+      <button data-m="down" ${gi === group.length - 1 ? 'disabled' : ''}>${ic('down')} 아래로 한 칸</button>
+      <button data-m="bottom" ${gi === group.length - 1 ? 'disabled' : ''}>${ic('down')} 세트 맨 아래로</button>
+      ${otherSets.length ? '<hr>' + otherSets.map((x) => `<button data-m="mvset" data-set="${x.id}">${ic('box')} ‘${esc(x.name)}’ 세트로 옮기기</button>`).join('')
+        + otherSets.map((x) => `<button data-m="cpset" data-set="${x.id}">${ic('copy')} ‘${esc(x.name)}’ 세트에도 넣기</button>`).join('') : ''}
       ${others.length ? '<hr>' + others.map((c) => `<button data-m="copy" data-to="${c.id}">${ic('copy')} ‘${esc(c.name)}’ 화면에도 넣기</button>`).join('') : ''}
       <hr>
       <button data-m="del" class="danger">${ic('trash')} 지우기</button>`;
@@ -723,15 +932,18 @@
       e.stopPropagation();
       closeMenu();
       const act = b.dataset.m;
-      const move = (to) => { const [x] = ch.slides.splice(i, 1); ch.slides.splice(to, 0, x); changed({ render: true }); };
+      // 세트 안에서만 움직임: 같은 세트의 다른 슬라이드 앞이나 뒤로
+      const reinsert = (target, before) => { const [x] = ch.slides.splice(i, 1); const at = ch.slides.indexOf(target); ch.slides.splice(before ? at : at + 1, 0, x); changed({ render: true }); };
       if (act === 'preview') previewSlide(s.id);
-      if (act === 'top') move(0);
-      if (act === 'up') move(i - 1);
-      if (act === 'down') move(i + 1);
-      if (act === 'bottom') move(ch.slides.length - 1);
+      if (act === 'top') reinsert(group[0], true);
+      if (act === 'up') reinsert(group[gi - 1], true);
+      if (act === 'down') reinsert(group[gi + 1], false);
+      if (act === 'bottom') reinsert(group[group.length - 1], false);
+      if (act === 'mvset') { s.setId = b.dataset.set; sortBySets(ch); changed({ render: true }); toast(`‘${setById(ch, s.setId).name}’ 세트로 옮겼어요.`); }
+      if (act === 'cpset') { ch.slides.push({ ...clone(s), id: uid(), setId: b.dataset.set }); sortBySets(ch); changed({ render: true }); toast(`‘${setById(ch, b.dataset.set).name}’ 세트 맨 뒤에도 넣었어요. 사진 파일은 같은 것을 써요.`); }
       if (act === 'copy') {
         const to = state.channels.find((c) => c.id === b.dataset.to);
-        to.slides.push({ ...clone(s), id: uid() });
+        to.slides.push({ ...clone(s), id: uid(), setId: to.sets[0].id });
         changed();
         toast(`‘${to.name}’ 화면 맨 뒤에 넣었어요.`);
       }
@@ -1024,7 +1236,7 @@
   async function addChannel() {
     const name = await ask({ title: '새 화면 추가', text: 'TV마다 다른 내용을 보여 줄 때 화면을 하나씩 만들어요. 이름을 정해 주세요. (예: 1층 현관, 늘봄교실)', ok: '만들기', input: '' });
     if (!name) return;
-    const ch = { id: uid(), code: newCode(), name, settings: clone(cur().settings), slides: [] };
+    const ch = { id: uid(), code: newCode(), name, settings: clone(cur().settings), sets: [{ id: 'set-' + uid(), name: '기본', on: true }], slides: [] };
     state.channels.push(ch);
     curId = ch.id; localStorage.setItem('sg-cur', curId);
     changed({ header: true });
