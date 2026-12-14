@@ -77,6 +77,9 @@
     ch.slides = ch.slides.map((s, i) => ({ s, i })).sort((a, b) => (order.get(a.s.setId) - order.get(b.s.setId)) || a.i - b.i).map((x) => x.s);
   }
   const setById = (ch, id) => ch.sets.find((x) => x.id === id);
+  // 세트 색 (‘바인더 색인’ 디자인에서 세트를 색으로 구분할 때 씀)
+  const SET_COLORS = ['#2f6fdb', '#1f9d6b', '#e8710a', '#8e44c9', '#d6336c', '#0e9aa7', '#7a5c2e', '#4d5bd6'];
+  const setColor = (ch, id) => SET_COLORS[Math.max(0, ch.sets.findIndex((x) => x.id === id)) % SET_COLORS.length];
   const slidesIn = (ch, id) => ch.slides.filter((s) => s.setId === id);
   const onSetNames = (ch) => ch.sets.filter((x) => x.on).map((x) => x.name);
 
@@ -252,7 +255,7 @@
     if (!previewReady || !state) return;
     clearTimeout(previewT);
     const view = previewDevice ? S.forDevice(cur(), previewDevice) : cur();
-    const send = () => frame.contentWindow.postMessage({ type: 'channel', channel: clone(view), sleepPreview: $('#sleepPreview').checked }, location.origin);
+    const send = () => frame.contentWindow.postMessage({ type: 'channel', channel: clone(view), sleepPreview: $('#sleepPreview').checked, deviceName: previewDevice ? previewLabel : '' }, location.origin);
     const tag = $('#previewAs');
     if (tag) { tag.hidden = !previewDevice; tag.innerHTML = previewDevice ? `‘${esc(previewLabel)}’ 기준으로 보는 중 <button class="btn small ghost" id="previewReset">원래대로</button>` : ''; const rb = $('#previewReset'); if (rb) rb.onclick = () => { previewDevice = null; pushPreview(true); }; }
     now ? send() : (previewT = setTimeout(send, 150));
@@ -579,7 +582,7 @@
         <button class="btn small" id="addSet">${ic('plus')} 새 세트</button></div>
       <div class="set-rows">${ch.sets.map((x) => {
         const n = slidesIn(ch, x.id).length;
-        return `<div class="set-row ${x.on ? 'on' : ''}" data-set="${x.id}">
+        return `<div class="set-row ${x.on ? 'on' : ''}" data-set="${x.id}" style="--sc:${setColor(ch, x.id)}">
           <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
           <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${x.on ? 'checked' : ''}><span class="tg"></span><span class="sr">${esc(x.name)} 켜기</span></label>
           <button class="set-name-btn" data-jump title="이 세트 슬라이드로 가기"><b>${esc(x.name)}</b></button>
@@ -618,7 +621,7 @@
       <div class="slides" id="slideList">${ch.sets.map((x, si) => {
         const list = slidesIn(ch, x.id);
         const closed = collapsedSets.has(x.id);
-        return `<section class="set-sec ${x.on ? '' : 'set-off'}" data-set="${x.id}" id="sec-${x.id}">
+        return `<section class="set-sec ${x.on ? '' : 'set-off'}" data-set="${x.id}" id="sec-${x.id}" style="--sc:${setColor(ch, x.id)}">
           <div class="set-head">
             <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
             <label class="set-all" title="이 세트의 사진 모두 고르기"><input type="checkbox" data-setall ${list.length ? '' : 'disabled'} aria-label="‘${esc(x.name)}’ 세트 모두 고르기"></label>
@@ -1261,6 +1264,7 @@
       `, 'sleep.enabled')}
       ${section('frame', 'frame', '화면 여백', '', `
         ${F('가장자리 여백', C.slider('margin', 0, 8, 0.5, 'pct'), 'TV가 화면 가장자리를 잘라 시계·로고가 잘리면 늘려 주세요.')}
+        ${F('TV 이름·코드', C.check('tvTag', '왼쪽 위에 작게 보이기'), '[TV 연결]에서 붙인 TV 이름과 화면 코드가 나와요. 어느 TV가 어떤 화면인지 확인할 때 좋아요.')}
         ${F('바탕색', C.color('bgColor', ['#000000', '#ffffff', '#16325c']))}
       `)}`;
     bindLook(p);
@@ -1302,7 +1306,7 @@
         const k = b.dataset.reset;
         const D = S.DEFAULTS;
         if (k === 'slide') ['interval', 'transition', 'transitionSec', 'shuffle', 'fit', 'fitBg'].forEach((x) => (st[x] = clone(D[x])));
-        else if (k === 'frame') { st.margin = D.margin; st.bgColor = D.bgColor; }
+        else if (k === 'frame') { st.margin = D.margin; st.bgColor = D.bgColor; st.tvTag = D.tvTag; }
         else {
           const prev = st[k];
           st[k] = clone(D[k]);
@@ -1503,6 +1507,19 @@
     }));
   }
 
+  /* ================= 디자인(테마) ================= */
+  const THEMES = [
+    ['', '기본', '남색으로 정돈한 기본 화면', ['#1f3b63', '#f4f6f9', '#ffffff', '#1d7a46']],
+    ['onair', '방송 조정실', '어두운 화면, 미리보기를 송출 모니터처럼 크게. 빨간 불은 TV에 나가는 것에만', ['#161c24', '#1e2630', '#e6ebf1', '#ff3b30']],
+    ['binder', '바인더 색인', '세트마다 색을 붙여 파일철 색인처럼 구분', ['#22313f', '#2f6fdb', '#1f9d6b', '#e8710a']],
+    ['schoolzone', '스쿨존', '큰 글씨·큰 버튼, 노란색은 주요 동작에만', ['#ffd400', '#141414', '#ffffff', '#f3f3f0']],
+  ];
+  const curTheme = () => { try { return localStorage.getItem('sg-theme') || ''; } catch { return ''; } };
+  function setTheme(k) {
+    try { k ? localStorage.setItem('sg-theme', k) : localStorage.removeItem('sg-theme'); } catch {}
+    if (k) document.documentElement.dataset.theme = k; else delete document.documentElement.dataset.theme;
+  }
+
   /* ================= 관리 탭 ================= */
   async function addChannel() {
     const name = await ask({ title: '새 화면 추가', text: 'TV마다 다른 내용을 보여 줄 때 화면을 하나씩 만들어요. 이름을 정해 주세요. (예: 1층 현관, 늘봄교실)', ok: '만들기', input: '' });
@@ -1541,6 +1558,10 @@
         <div id="backups" class="list-plain"><span class="muted">불러오는 중…</span></div>
       </div>
       <div class="card">
+        <div class="card-head"><h2>${ic('frame')} 관리 화면 디자인 <span class="sub">이 브라우저에만 적용돼요 · TV 화면은 바뀌지 않아요</span></h2></div>
+        <div class="theme-pick">${THEMES.map(([k, n, d, sw]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${curTheme() === k}"><span class="sw">${sw.map((c) => `<i style="background:${c}"></i>`).join('')}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+      </div>
+      <div class="card">
         <div class="card-head"><h2>${ic('history')} 버전</h2></div>
         <div class="ver-line"><span class="ver-badge">v${S.APP_VERSION}</span><span class="small-text muted">지금 보고 있는 관리 화면 버전이에요. TV 화면은 새 버전이 배포되면 슬라이드가 넘어갈 때 저절로 바뀌어요. 바뀐 내용은 GitHub 저장소의 README ‘변경 내역’에 있어요.</span></div>
       </div>
@@ -1549,6 +1570,7 @@
         <p class="small-text muted" style="margin:0">비밀번호는 Cloudflare 설정의 <b>ADMIN_PASSWORD</b> 값이에요. 바꾸면 모든 PC에서 다시 로그인해야 해요. (설치 안내서 4단계)</p>
       </div>`;
     $('#addCh').onclick = addChannel;
+    $$('[data-theme-pick]', p).forEach((b) => (b.onclick = () => { setTheme(b.dataset.themePick); renderPanel(); }));
     $$('[data-chname]', p).forEach((inp) => inp.addEventListener('change', () => {
       const c = state.channels.find((x) => x.id === inp.closest('[data-ch]').dataset.ch);
       c.name = inp.value.trim() || c.name;

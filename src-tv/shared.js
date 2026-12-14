@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.3.1';
+  const APP_VERSION = '1.4.0';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -12,6 +12,7 @@
     bgColor: '#000000',
     shuffle: false,
     margin: 3,               // 화면 가장자리 여백(%) — TV가 가장자리를 자르면 늘리기
+    tvTag: true,             // 왼쪽 위에 TV 이름·화면 코드를 작게 보이기
     video: { sound: false, volume: 70 },
     clock: { show: true, pos: 'tr', size: 72, h24: false, seconds: false, date: true, color: '#ffffff', box: true, boxOpacity: 40 },
     weather: { show: false, pos: 'tr', size: 40, place: '대전', lat: 36.3504, lon: 127.3845, color: '#ffffff', box: true, boxOpacity: 40, minmax: true },

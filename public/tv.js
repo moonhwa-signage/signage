@@ -128,6 +128,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     stage.className = "tr-" + st.transition;
     renderTicker();
     renderCorners();
+    renderTag();
     checkSleep();
     if (!sleeping) {
       if (!current) next();
@@ -455,6 +456,19 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     const r = (n) => Math.round(n);
     weatherEl.innerHTML = "".concat(S.weatherSvg(w.icon), '<span class="w-temp">').concat(r(weatherData.temp), '\xB0</span><span class="w-sub">').concat(st.weather.place, " ").concat(w.text).concat(st.weather.minmax && weatherData.max != null ? "<br>\uCD5C\uC800 ".concat(r(weatherData.min), "\xB0 \xB7 \uCD5C\uACE0 ").concat(r(weatherData.max), "\xB0") : "", "</span>");
   }
+  let previewName = "";
+  function renderTag() {
+    const el = $("#tvTag");
+    if (!channel || st.tvTag === false) {
+      el.hidden = true;
+      return;
+    }
+    const dev = !PREVIEW && channel.devices ? channel.devices[deviceId()] : null;
+    const name = PREVIEW ? previewName : dev && dev.name;
+    el.textContent = (name ? name + " \xB7 " : "") + (channel.code || code);
+    el.classList.toggle("under-ticker", !!(st.ticker.show && st.ticker.text.trim() && st.ticker.pos === "top"));
+    el.hidden = false;
+  }
   let tickerSig = "", tickerRotate = null, tickerAnim = null;
   function renderTicker() {
     const tk = st.ticker;
@@ -686,6 +700,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       const d = e.data || {};
       if (d.type === "channel") {
         forcedSleepPreview = !!d.sleepPreview;
+        previewName = d.deviceName || "";
         apply(d.channel);
       }
       if (d.type === "goto") {

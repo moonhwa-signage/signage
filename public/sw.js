@@ -1,6 +1,6 @@
 // TV 화면 파일을 기기에 받아 두어, 인터넷이 끊긴 채 다시 켜져도 열리게 합니다.
-const SHELL = 'signage-shell-v1.3.1';
-const FILES = ['/tv', '/tv.css?v=1.3.1', '/tv.js?v=1.3.1', '/shared.js?v=1.3.1', '/fonts/PretendardVariable.woff2'];
+const SHELL = 'signage-shell-v1.4.0';
+const FILES = ['/tv', '/tv.css?v=1.4.0', '/tv.js?v=1.4.0', '/shared.js?v=1.4.0', '/fonts/PretendardVariable.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

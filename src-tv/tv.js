@@ -105,6 +105,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     stage.className = 'tr-' + st.transition;
     renderTicker();
     renderCorners();
+    renderTag();
     checkSleep();
     if (!sleeping) {
       if (!current) next();
@@ -359,6 +360,18 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     weatherEl.innerHTML = `${S.weatherSvg(w.icon)}<span class="w-temp">${r(weatherData.temp)}°</span><span class="w-sub">${st.weather.place} ${w.text}${st.weather.minmax && weatherData.max != null ? `<br>최저 ${r(weatherData.min)}° · 최고 ${r(weatherData.max)}°` : ''}</span>`;
   }
 
+  /* ---------- 왼쪽 위 TV 이름·코드 ---------- */
+  let previewName = '';
+  function renderTag() {
+    const el = $('#tvTag');
+    if (!channel || st.tvTag === false) { el.hidden = true; return; }
+    const dev = !PREVIEW && channel.devices ? channel.devices[deviceId()] : null;
+    const name = PREVIEW ? previewName : dev && dev.name;
+    el.textContent = (name ? name + ' · ' : '') + (channel.code || code);
+    el.classList.toggle('under-ticker', !!(st.ticker.show && st.ticker.text.trim() && st.ticker.pos === 'top'));
+    el.hidden = false;
+  }
+
   /* ---------- 한 줄 문구 ---------- */
   let tickerSig = '', tickerRotate = null, tickerAnim = null;
   function renderTicker() {
@@ -533,7 +546,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     addEventListener('message', (e) => {
       if (e.origin !== location.origin) return;
       const d = e.data || {};
-      if (d.type === 'channel') { forcedSleepPreview = !!d.sleepPreview; apply(d.channel); }
+      if (d.type === 'channel') { forcedSleepPreview = !!d.sleepPreview; previewName = d.deviceName || ''; apply(d.channel); }
       if (d.type === 'goto') {
         const s = (channel?.slides || []).find((x) => x.id === d.id);
         if (s && !sleeping) { clearTimers(); show(s); }

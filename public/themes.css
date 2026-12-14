@@ -1,0 +1,192 @@
+/* 관리 화면 디자인 시안 3가지 — html[data-theme]로 바꿈. 기본(남색 정돈형)은 admin.css 그대로.
+   A onair   : 방송 조정실 — 미리보기를 '송출 모니터'로 크게, 빨간 탤리 불은 'TV에 나가는 중'에만
+   B binder  : 바인더 색인 — 세트마다 색을 정해 색인 탭처럼, 슬라이드에도 세트 색 띠
+   C schoolzone : 스쿨존 — 큰 글씨·큰 버튼, 어린이보호구역 노랑은 주요 동작에만 */
+
+/* ================= A. 방송 조정실 ================= */
+html[data-theme="onair"] {
+  --navy: #8fb4e8; --navy-2: #a9c6ef; --navy-soft: #26354a;
+  --ink: #e6ebf1; --ink-2: #b4bfcc; --ink-3: #8794a5; --line: #334051; --bg: #161c24; --card: #1e2630;
+  --ok: #ff5a52; --ok-soft: #3a1f22; --warn: #f2b33d; --warn-soft: #3a3020; --bad: #ff8a80; --bad-soft: #3a2224;
+  --tally: #ff3b30;
+}
+html[data-theme="onair"] body { background: var(--bg); color: var(--ink); }
+html[data-theme="onair"] .top,
+html[data-theme="onair"] .tabs { background: #12171e; border-color: var(--line); }
+html[data-theme="onair"] .brand { color: var(--ink); }
+html[data-theme="onair"] .ch-pick { background: #222c39; }
+html[data-theme="onair"] .ch-pick select { color: #fff; }
+html[data-theme="onair"] .ch-pick select option { color: #111; }
+html[data-theme="onair"] .tabs button { color: var(--ink-3); }
+html[data-theme="onair"] .tabs button[aria-selected="true"] { color: #fff; border-bottom-color: var(--tally); }
+html[data-theme="onair"] .card,
+html[data-theme="onair"] .set-sec,
+html[data-theme="onair"] .slide,
+html[data-theme="onair"] .selbar,
+html[data-theme="onair"] .pill,
+html[data-theme="onair"] .up-item,
+html[data-theme="onair"] .empty,
+html[data-theme="onair"] .device,
+html[data-theme="onair"] .ch-item,
+html[data-theme="onair"] .list-plain > div,
+html[data-theme="onair"] .menu,
+html[data-theme="onair"] dialog { background: var(--card); border-color: var(--line); color: var(--ink); }
+html[data-theme="onair"] .set-sec.set-off,
+html[data-theme="onair"] .s-detail,
+html[data-theme="onair"] .set-row { background: #1a212a; }
+html[data-theme="onair"] .set-row.on { background: #2a1d21; border-color: #5a2a2d; }
+html[data-theme="onair"] .slide.selected { background: #22303f; border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy) inset; }
+html[data-theme="onair"] .btn { background: #26303c; border-color: #3a4757; color: var(--ink); }
+html[data-theme="onair"] .btn:hover { background: #2e3a48; }
+html[data-theme="onair"] .btn.primary { background: #e6ebf1; border-color: #e6ebf1; color: #121820; }
+html[data-theme="onair"] .btn.ghost { background: transparent; border-color: transparent; }
+html[data-theme="onair"] .btn.danger { color: var(--bad); }
+html[data-theme="onair"] .inp,
+html[data-theme="onair"] .s-name:focus,
+html[data-theme="onair"] .set-name:focus,
+html[data-theme="onair"] select.inp { background: #141a21; border-color: var(--line); color: var(--ink); }
+html[data-theme="onair"] .s-name, html[data-theme="onair"] .set-name { color: var(--ink); }
+html[data-theme="onair"] .drop { background: #1a212a; border-color: #3d4a5b; }
+html[data-theme="onair"] .drop.over { background: #22303f; }
+html[data-theme="onair"] .seg { background: #141a21; border-color: var(--line); }
+html[data-theme="onair"] .seg button { border-color: var(--line); color: var(--ink-2); }
+html[data-theme="onair"] .seg button[aria-pressed="true"] { background: #e6ebf1; color: #121820; }
+html[data-theme="onair"] .switch .tg { background: #3a4757; }
+html[data-theme="onair"] .switch input:checked + .tg { background: var(--tally); }
+html[data-theme="onair"] .chip.playing,
+html[data-theme="onair"] .set-state.on { background: transparent; color: #ff6b63; }
+html[data-theme="onair"] .chip.playing svg, html[data-theme="onair"] .set-state.on svg { display: none; }
+html[data-theme="onair"] .chip.playing::before,
+html[data-theme="onair"] .set-state.on::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--tally); box-shadow: 0 0 0 3px rgba(255,59,48,.25); margin-right: 4px; }
+html[data-theme="onair"] .chip.waiting, html[data-theme="onair"] .chip.notToday, html[data-theme="onair"] .chip.notNow { background: #3a3020; color: var(--warn); }
+html[data-theme="onair"] .chip.off, html[data-theme="onair"] .chip.setOff, html[data-theme="onair"] .chip.ended { background: #262e38; color: var(--ink-3); }
+/* 미리보기 = 송출 모니터 */
+html[data-theme="onair"] .layout { grid-template-columns: minmax(0, 1fr) 560px; }
+html[data-theme="onair"] .preview-card { background: #0d1117; border: 1px solid #2b3542; padding: 14px 14px 10px; border-radius: 14px; }
+html[data-theme="onair"] .preview-head b { color: #fff; display: inline-flex; align-items: center; gap: 8px; }
+html[data-theme="onair"] .preview-head b::before { content: '송출 화면'; font-size: 11px; font-weight: 800; color: #fff; background: var(--tally); padding: 2px 7px; border-radius: 4px; }
+html[data-theme="onair"] .preview-frame { border-radius: 4px; outline: 6px solid #05070a; box-shadow: 0 0 0 7px #2b3542; margin: 8px 4px 6px; }
+html[data-theme="onair"] .preview-note { color: var(--ink-3); }
+html[data-theme="onair"] .s-thumb { outline: 1px solid #2b3542; }
+html[data-theme="onair"] .toast { background: #e6ebf1; color: #121820; }
+html[data-theme="onair"] .toast button { color: #c4281f; }
+html[data-theme="onair"] .ver-badge { background: #26354a; color: #cfe0f7; border-color: #3a4f6c; }
+html[data-theme="onair"] .banner { background: #3a3020; color: #f5d28a; }
+html[data-theme="onair"] pre.cmd, html[data-theme="onair"] .url-box code { background: #0d1117; color: var(--ink); }
+html[data-theme="onair"] .set-chk { background: #141a21; }
+html[data-theme="onair"] .set-chk.on { background: #22303f; }
+html[data-theme="onair"] .login-box { background: var(--card); color: var(--ink); }
+html[data-theme="onair"] .qr { background: #fff; }
+@media (max-width: 960px) {
+  html[data-theme="onair"] .layout { grid-template-columns: 1fr; }
+  html[data-theme="onair"] .preview-col { background: var(--bg); }
+}
+
+/* ================= B. 바인더 색인 ================= */
+html[data-theme="binder"] {
+  --navy: #22313f; --navy-2: #34495e; --navy-soft: #edf0f3;
+  --ink: #1f2a33; --ink-2: #4f5b66; --ink-3: #74808b; --line: #d9dee3; --bg: #e9edf0; --card: #fff;
+  --r: 6px;
+}
+html[data-theme="binder"] body { background: var(--bg); }
+html[data-theme="binder"] .top { background: #22313f; color: #fff; border: 0; }
+html[data-theme="binder"] .brand { color: #fff; }
+html[data-theme="binder"] .ch-pick { background: #34495e; }
+html[data-theme="binder"] .ch-pick label { color: #c5d0da; }
+html[data-theme="binder"] .ch-pick select { color: #fff; }
+html[data-theme="binder"] .ch-pick select option { color: #111; }
+html[data-theme="binder"] .save-state { color: #c5d0da; }
+html[data-theme="binder"] .save-state.ok { color: #8fe0b4; }
+html[data-theme="binder"] #logoutBtn { color: #fff; }
+html[data-theme="binder"] .ver-badge { background: transparent; color: #c5d0da; border-color: #4a5f74; }
+/* 탭 = 파일철 색인 탭 */
+html[data-theme="binder"] .tabs { background: #22313f; border: 0; padding-top: 6px; gap: 6px; }
+html[data-theme="binder"] .tabs button { color: #c5d0da; background: #2d3f50; border: 0; border-radius: 8px 8px 0 0; padding: 10px 18px; }
+html[data-theme="binder"] .tabs button[aria-selected="true"] { background: var(--bg); color: var(--ink); border: 0; }
+/* 세트 색 */
+html[data-theme="binder"] .set-row { background: #fff; border: 0; border-left: 10px solid var(--sc, #7a8794); border-radius: 4px; box-shadow: 0 1px 0 var(--line); }
+html[data-theme="binder"] .set-row.on { background: #fff; border-left-color: var(--sc); box-shadow: 0 0 0 2px var(--sc) inset, 0 1px 0 var(--line); border-left-width: 10px; }
+html[data-theme="binder"] .set-row .set-name-btn b { color: var(--ink); }
+html[data-theme="binder"] .set-state.on { color: var(--sc); }
+html[data-theme="binder"] .set-sec { border: 0; border-radius: 0 8px 8px 8px; background: #fff; margin-top: 34px; position: relative; box-shadow: 0 0 0 1px var(--line); border-top: 4px solid var(--sc, #7a8794); }
+html[data-theme="binder"] .set-sec .set-head { position: relative; border-bottom: 1px solid var(--line); }
+html[data-theme="binder"] .set-sec .set-head::before { content: ''; position: absolute; left: 0; top: -34px; width: 200px; height: 30px; background: var(--sc, #7a8794); border-radius: 8px 8px 0 0; }
+html[data-theme="binder"] .set-sec .set-name { position: absolute; left: 10px; top: -32px; height: 28px; width: 180px; color: #fff; font-size: 15px; background: transparent; border-color: transparent; }
+html[data-theme="binder"] .set-sec .set-name:focus { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.6); }
+html[data-theme="binder"] .set-sec.set-off { background: #f6f7f8; }
+html[data-theme="binder"] .set-sec.set-off .set-head::before { opacity: .45; }
+html[data-theme="binder"] .slide { border-left: 4px solid var(--sc, transparent); border-radius: 4px; }
+html[data-theme="binder"] .slide.selected { background: #f2f6fa; }
+html[data-theme="binder"] .switch input:checked + .tg { background: var(--sc, var(--navy)); }
+html[data-theme="binder"] .set-sec .switch input:checked + .tg, html[data-theme="binder"] .set-row .switch input:checked + .tg { background: var(--sc); }
+html[data-theme="binder"] .chip.playing { background: transparent; color: var(--ok); border: 1px solid #b7dcc6; }
+html[data-theme="binder"] .card { border-radius: 6px; border: 0; box-shadow: 0 0 0 1px var(--line); }
+html[data-theme="binder"] .preview-card { border: 0; box-shadow: 0 0 0 1px var(--line); border-radius: 6px; }
+html[data-theme="binder"] .btn.primary { background: #22313f; border-color: #22313f; }
+html[data-theme="binder"] .selbar.active { background: #22313f; color: #fff; border-color: #22313f; }
+html[data-theme="binder"] .selbar.active .muted { color: #c5d0da; }
+@media (max-width: 640px) {
+  html[data-theme="binder"] .set-sec .set-head::before { width: 160px; }
+  html[data-theme="binder"] .set-sec .set-name { width: 140px; flex: none; }
+}
+
+/* ================= C. 스쿨존 ================= */
+html[data-theme="schoolzone"] {
+  --navy: #1a1a1a; --navy-2: #333; --navy-soft: #fff4b3;
+  --ink: #141414; --ink-2: #3d3d3d; --ink-3: #5c5c5c; --line: #c9c9c4; --bg: #f3f3f0; --card: #fff;
+  --ok: #0b6b3a; --ok-soft: #dff2e6; --zone: #ffd400;
+  --r: 16px;
+}
+html[data-theme="schoolzone"] body { font-size: 17px; }
+html[data-theme="schoolzone"] .top { background: var(--zone); border-bottom: 3px solid #141414; }
+html[data-theme="schoolzone"] .brand { color: #141414; font-size: 19px; font-weight: 800; }
+html[data-theme="schoolzone"] .ch-pick { background: #fff; border: 2px solid #141414; border-radius: 12px; }
+html[data-theme="schoolzone"] .ch-pick select { color: #141414; font-size: 17px; }
+html[data-theme="schoolzone"] .ver-badge { background: #141414; color: var(--zone); border: 0; }
+html[data-theme="schoolzone"] .tabs { background: #fff; border-bottom: 2px solid #141414; gap: 8px; padding: 8px 20px; }
+html[data-theme="schoolzone"] .tabs button { font-size: 17px; font-weight: 700; border: 2px solid transparent; border-radius: 999px; padding: 10px 20px; color: var(--ink-2); }
+html[data-theme="schoolzone"] .tabs button[aria-selected="true"] { background: #141414; color: var(--zone); border-color: #141414; }
+html[data-theme="schoolzone"] .card,
+html[data-theme="schoolzone"] .set-sec,
+html[data-theme="schoolzone"] .preview-card { border: 2px solid #141414; border-radius: var(--r); }
+html[data-theme="schoolzone"] .slide { border: 2px solid var(--line); border-radius: 14px; }
+html[data-theme="schoolzone"] .slide.selected { border-color: #141414; background: #fffbe0; box-shadow: none; }
+html[data-theme="schoolzone"] .btn { min-height: 48px; font-size: 16px; border: 2px solid #141414; border-radius: 12px; font-weight: 700; }
+html[data-theme="schoolzone"] .btn.small { min-height: 42px; font-size: 15px; }
+html[data-theme="schoolzone"] .btn.primary { background: var(--zone); color: #141414; border-color: #141414; }
+html[data-theme="schoolzone"] .btn.primary:hover { background: #ffe14d; }
+html[data-theme="schoolzone"] .btn.ghost { border-color: transparent; }
+html[data-theme="schoolzone"] .switch .tg { width: 56px; height: 32px; border-radius: 16px; background: #b9b9b3; border: 2px solid #141414; }
+html[data-theme="schoolzone"] .switch .tg::after { width: 22px; height: 22px; top: 3px; left: 3px; background: #fff; border: 2px solid #141414; box-shadow: none; }
+html[data-theme="schoolzone"] .switch input:checked + .tg { background: var(--zone); }
+html[data-theme="schoolzone"] .switch input:checked + .tg::after { left: 27px; }
+html[data-theme="schoolzone"] .set-row { border: 2px solid var(--line); border-radius: 14px; background: #fff; padding: 10px 14px; }
+html[data-theme="schoolzone"] .set-row.on { border-color: #141414; background: #fffbe0; }
+html[data-theme="schoolzone"] .set-state.on, html[data-theme="schoolzone"] .chip.playing { color: #141414; background: var(--zone); border-radius: 999px; padding: 3px 10px; }
+html[data-theme="schoolzone"] .set-head { background: #fafaf7; border-radius: 14px 14px 0 0; border-bottom: 2px solid var(--line); }
+html[data-theme="schoolzone"] .set-name { font-size: 18px; font-weight: 800; }
+html[data-theme="schoolzone"] .drop { border: 3px dashed #141414; background: #fffdf0; border-radius: 14px; }
+html[data-theme="schoolzone"] .drop .big-ic svg { color: #141414; }
+html[data-theme="schoolzone"] .seg { border: 2px solid #141414; border-radius: 12px; }
+html[data-theme="schoolzone"] .seg button { font-size: 15px; min-height: 44px; border-color: #141414; }
+html[data-theme="schoolzone"] .seg button[aria-pressed="true"] { background: #141414; color: var(--zone); }
+html[data-theme="schoolzone"] .s-check input, html[data-theme="schoolzone"] .set-all input { width: 24px; height: 24px; accent-color: #141414; }
+html[data-theme="schoolzone"] .selbar.active { background: var(--zone); border: 2px solid #141414; }
+html[data-theme="schoolzone"] .pill { border: 2px solid var(--line); font-size: 15px; }
+html[data-theme="schoolzone"] .toast { background: #141414; }
+html[data-theme="schoolzone"] .toast button { color: var(--zone); }
+html[data-theme="schoolzone"] .inp { border: 2px solid var(--line); min-height: 46px; font-size: 16px; }
+html[data-theme="schoolzone"] .s-name { font-size: 17px; }
+
+@media (max-width: 640px) {
+  html[data-theme="schoolzone"] .tabs { padding: 6px 8px; gap: 4px; }
+  html[data-theme="schoolzone"] .tabs button { font-size: 16px; padding: 8px 12px; }
+}
+
+/* ================= 디자인 고르기 카드 ================= */
+.theme-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.theme-pick button { text-align: left; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); padding: 10px; cursor: pointer; display: grid; gap: 6px; }
+.theme-pick button[aria-pressed="true"] { border-color: var(--navy); box-shadow: 0 0 0 2px var(--navy); }
+.theme-pick .sw { display: flex; height: 28px; border-radius: 6px; overflow: hidden; }
+.theme-pick .sw i { flex: 1; }
+.theme-pick small { color: var(--ink-3); line-height: 1.35; }
