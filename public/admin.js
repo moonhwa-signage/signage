@@ -89,11 +89,16 @@
   }
 
   /* ================= 저장 ================= */
+  let pendingSince = 0;
   let saveTimer = null, saving = false, seq = 0, savedSeq = 0, lastSavedAt = null, saveFailed = false;
   function changed(opts = {}) {
     seq++;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(save, 2500); // KV는 같은 칸을 1초에 한 번만 쓸 수 있고 하루 쓰기 1,000번 한도가 있어 묶어서 저장
+    // KV는 같은 칸을 1초에 한 번만 쓸 수 있고 하루 쓰기 1,000번 한도가 있어 2.5초씩 묶어서 저장.
+    // 쉬지 않고 계속 고치더라도 10초가 지나면 한 번은 저장함
+    if (!pendingSince) pendingSince = Date.now();
+    const wait = Math.max(0, Math.min(2500, pendingSince + 10000 - Date.now()));
+    saveTimer = setTimeout(save, wait);
     setSaveState();
     if (opts.render) renderPanel();
     if (opts.header) renderHeader();
@@ -104,6 +109,7 @@
     if (seq === savedSeq) return;
     saving = true; saveFailed = false; setSaveState();
     const mySeq = seq;
+    pendingSince = 0;
     try {
       const r = await api('/api/state', { method: 'PUT', body: { state, rev } });
       rev = r.rev; state.rev = r.rev; state.backupAt = r.backupAt; savedSeq = mySeq; lastSavedAt = new Date();
@@ -477,8 +483,22 @@
       const b = row.querySelector('input[data-sel]');
       if (b) b.checked = on;
     });
+    updateSetChecks();
     const bar = $('#selbar');
     if (bar) { bar.outerHTML = selectBarHtml(ch); bindSelectBar(); }
+  }
+  // 세트 머리의 '모두 고르기' 체크: 전부 고르면 체크, 일부면 가운데 줄(−)
+  function updateSetChecks() {
+    const ch = cur();
+    $$('#slideList .set-sec').forEach((sec) => {
+      const cb = sec.querySelector('input[data-setall]');
+      if (!cb) return;
+      const ids = slidesIn(ch, sec.dataset.set).map((s) => s.id);
+      const n = ids.filter((id) => selected.has(id)).length;
+      cb.checked = ids.length > 0 && n === ids.length;
+      cb.indeterminate = n > 0 && n < ids.length;
+      sec.classList.toggle('all-picked', cb.checked);
+    });
   }
   function bindSelectBar() {
     const bar = $('#selbar');
@@ -560,6 +580,7 @@
       <div class="set-rows">${ch.sets.map((x) => {
         const n = slidesIn(ch, x.id).length;
         return `<div class="set-row ${x.on ? 'on' : ''}" data-set="${x.id}">
+          <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
           <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${x.on ? 'checked' : ''}><span class="tg"></span><span class="sr">${esc(x.name)} 켜기</span></label>
           <button class="set-name-btn" data-jump title="이 세트 슬라이드로 가기"><b>${esc(x.name)}</b></button>
           <span class="muted small-text">슬라이드 ${n}개</span>
@@ -599,6 +620,8 @@
         const closed = collapsedSets.has(x.id);
         return `<section class="set-sec ${x.on ? '' : 'set-off'}" data-set="${x.id}" id="sec-${x.id}">
           <div class="set-head">
+            <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
+            <label class="set-all" title="이 세트의 사진 모두 고르기"><input type="checkbox" data-setall ${list.length ? '' : 'disabled'} aria-label="‘${esc(x.name)}’ 세트 모두 고르기"></label>
             <button class="icon-btn" data-collapse title="${closed ? '펼치기' : '접기'}" aria-expanded="${!closed}">${ic(closed ? 'down' : 'up')}</button>
             <input class="set-name" value="${esc(x.name)}" data-setname maxlength="30" aria-label="세트 이름">
             <span class="muted small-text">${list.length}개</span>
@@ -619,9 +642,91 @@
     bindSets(p);
   }
 
+  /* ---------- 세트 순서 끌어서 바꾸기 (세트 카드 줄, 세트 묶음 머리 모두) ---------- */
+  function bindSetDrag(p, ch) {
+    p.addEventListener('pointerdown', (e) => {
+      const grip = e.target.closest('.set-grip');
+      if (!grip || e.button > 0) return;
+      e.preventDefault();
+      const item = grip.closest('.set-row, .set-sec');
+      const kind = item.classList.contains('set-row') ? '.set-row' : '.set-sec';
+      const x = setById(ch, item.dataset.set);
+      const sx = e.clientX, sy = e.clientY;
+      let d = null;
+      const clear = () => $$('.set-drop-before, .set-drop-after').forEach((el) => el.classList.remove('set-drop-before', 'set-drop-after'));
+      const onMove = (ev) => {
+        if (!d) {
+          if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+          const ghost = document.createElement('div');
+          ghost.className = 'drag-ghost';
+          ghost.innerHTML = `<span><b>‘${esc(x.name)}’ 세트</b><small>순서 옮기는 중…</small></span>`;
+          document.body.appendChild(ghost);
+          document.body.classList.add('dragging-slides');
+          item.classList.add('dragging');
+          d = { ghost, target: null, x: ev.clientX, y: ev.clientY, raf: 0 };
+          const tick = () => { autoScroll(d, find); d.raf = requestAnimationFrame(tick); };
+          d.raf = requestAnimationFrame(tick);
+        }
+        ev.preventDefault();
+        d.x = ev.clientX; d.y = ev.clientY;
+        d.ghost.style.transform = `translate(${d.x + 14}px, ${d.y + 14}px)`;
+        find();
+      };
+      const find = () => {
+        clear();
+        d.target = null;
+        const el = document.elementFromPoint(d.x, d.y);
+        const over = el && el.closest(kind);
+        if (!over || over === item || !p.contains(over)) { d.ghost.querySelector('small').textContent = '놓을 자리로 옮겨 주세요'; return; }
+        const r = over.getBoundingClientRect();
+        // 세트 묶음은 높이가 커서 머리 부분 기준으로 앞/뒤를 정함
+        const mid = kind === '.set-sec' ? r.top + Math.min(r.height / 2, 40) : r.top + r.height / 2;
+        const before = d.y < mid;
+        over.classList.add(before ? 'set-drop-before' : 'set-drop-after');
+        d.target = { id: over.dataset.set, before };
+        d.ghost.querySelector('small').textContent = `‘${setById(ch, over.dataset.set).name}’ ${before ? '앞으로' : '뒤로'}`;
+      };
+      const finish = (cancel) => {
+        removeEventListener('pointermove', onMove);
+        removeEventListener('pointerup', onUp);
+        removeEventListener('pointercancel', onCancel);
+        removeEventListener('keydown', onKey);
+        if (!d) return;
+        cancelAnimationFrame(d.raf);
+        d.ghost.remove();
+        document.body.classList.remove('dragging-slides');
+        item.classList.remove('dragging');
+        clear();
+        if (cancel || !d.target) return;
+        const prev = ch.sets.slice();
+        ch.sets = ch.sets.filter((y) => y !== x);
+        const at = ch.sets.findIndex((y) => y.id === d.target.id) + (d.target.before ? 0 : 1);
+        ch.sets.splice(at, 0, x);
+        if (prev.every((y, i) => y === ch.sets[i])) return;
+        sortBySets(ch);
+        changed({ render: true });
+        toast(`세트 순서를 바꿨어요. TV는 위에 있는 세트부터 보여 줘요.`, { label: '되돌리기', run: () => { ch.sets = prev; sortBySets(ch); changed({ render: true }); } }, 8000);
+      };
+      const onUp = () => finish(false);
+      const onCancel = () => finish(true);
+      const onKey = (ev) => { if (ev.key === 'Escape') finish(true); };
+      addEventListener('pointermove', onMove, { passive: false });
+      addEventListener('pointerup', onUp);
+      addEventListener('pointercancel', onCancel);
+      addEventListener('keydown', onKey);
+    });
+  }
+
   function bindSets(p) {
     const ch = cur();
     const setOf = (el) => setById(ch, el.closest('[data-set]').dataset.set);
+    updateSetChecks();
+    $$('[data-setall]', p).forEach((cb) => (cb.onchange = () => {
+      const ids = slidesIn(ch, setOf(cb).id).map((s) => s.id);
+      ids.forEach((id) => (cb.checked ? selected.add(id) : selected.delete(id)));
+      refreshSelection();
+    }));
+    bindSetDrag(p, ch);
     $('#addSet').onclick = async () => {
       const name = await ask({ title: '새 세트 만들기', text: '예: 학교 행사일, 평상시, 방학 중. 새 세트는 <b>꺼진 채로</b> 만들어져요. 슬라이드를 넣은 뒤 켜 주세요.', ok: '만들기', input: '' });
       if (!name) return;
@@ -927,14 +1032,14 @@
     d.raf = requestAnimationFrame(tick);
     return d;
   }
-  function autoScroll(d) {
+  function autoScroll(d, refind) {
     const top = (innerWidth <= 960 ? ($('.preview-col')?.getBoundingClientRect().bottom || 0) : 0) + 70;
     const bar = document.body.classList.contains('has-sel') && innerWidth <= 640 ? ($('#selbar')?.offsetHeight || 0) + 16 : 0;
     const bottom = innerHeight - bar - 70;
     if (d.y < top) scrollBy(0, -Math.min(24, (top - d.y) / 3 + 4));
     else if (d.y > bottom) scrollBy(0, Math.min(24, (d.y - bottom) / 3 + 4));
     else return;
-    findTarget(d); // 화면이 움직였으니 놓을 자리 다시 계산
+    refind ? refind() : findTarget(d); // 화면이 움직였으니 놓을 자리 다시 계산
   }
   function moveDrag(d, x, y) {
     d.x = x; d.y = y;
