@@ -453,7 +453,7 @@
     const all = n > 0 && n === ch.slides.length;
     return `<div class="selbar ${n ? 'active' : ''}" id="selbar">
       <label class="chk"><input type="checkbox" id="selAll" ${all ? 'checked' : ''}> 전체 선택</label>
-      <span class="sel-count">${n ? `<b>${n}</b>개 골랐어요` : '<span class="muted">체크해서 여러 개를 한꺼번에 지우거나 켜고 끌 수 있어요</span>'}</span>
+      <span class="sel-count">${n ? `<b>${n}</b>개 골랐어요${n > 1 ? ' <span class="muted small-text">· 체크박스를 끌면 한꺼번에 옮겨져요</span>' : ''}` : '<span class="muted">체크해서 여러 개를 한꺼번에 지우거나 켜고 끌 수 있어요</span>'}</span>
       <span class="sel-acts" ${n ? '' : 'hidden'}>
         ${ch.sets.length > 1 ? `<span class="menu-wrap"><button class="btn small" data-bulk="mvset">${ic('box')} 세트로 옮기기 ▾</button></span><span class="menu-wrap"><button class="btn small" data-bulk="cpset">${ic('copy')} 세트에도 넣기 ▾</button></span>` : ''}
         <button class="btn small" data-bulk="on">켜기</button>
@@ -606,7 +606,7 @@
             : `<div class="set-drop" data-set="${x.id}">이 세트에는 아직 슬라이드가 없어요. 위에서 ‘${esc(x.name)}’ 세트를 골라 올리거나, 다른 세트의 슬라이드를 여기로 끌어다 놓으세요.</div>`}
         </section>`;
       }).join('')}</div>
-      <p class="note">순서는 ⋯ 메뉴의 ‘위로·아래로’로 바꿔요<span class="pc-only"> (왼쪽 손잡이 ⋮⋮를 끌면 다른 세트로도 옮길 수 있어요)</span>. TV는 켜진 세트를 위에서부터 차례로 보여 주고, 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 건너뜁니다.</p>`;
+      <p class="note">체크박스나 손잡이(⋮⋮)를 잡고 끌면 순서를 바꾸거나 다른 세트로 옮길 수 있어요. 여러 개를 골라 두고 끌면 한꺼번에 옮겨져요(⋯ 메뉴의 ‘위로·아래로’도 있어요). TV는 켜진 세트를 위에서부터 차례로 보여 주고, 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 건너뜁니다.</p>`;
     renderUploads();
     bindDrop();
     bindSlideList();
@@ -729,8 +729,8 @@
     const open = openDetails.has(s.id);
     return `<div class="slide ${s.enabled === false ? 'disabled' : ''} ${selected.has(s.id) ? 'selected' : ''}" data-id="${s.id}">
       <div class="s-row">
-        <label class="s-check" title="고르기 (Shift를 누르고 누르면 사이를 한꺼번에)"><input type="checkbox" data-sel ${selected.has(s.id) ? 'checked' : ''} aria-label="‘${esc(s.name)}’ 고르기"></label>
-        <div class="s-handle" title="끌어서 순서 바꾸기" draggable="true">${ic('grip')}</div>
+        <label class="s-check" title="눌러서 고르기 · 끌어서 옮기기 (여러 개를 골랐으면 한꺼번에) · Shift+클릭은 범위 선택"><input type="checkbox" data-sel ${selected.has(s.id) ? 'checked' : ''} aria-label="‘${esc(s.name)}’ 고르기"></label>
+        <div class="s-handle" title="끌어서 순서·세트 바꾸기">${ic('grip')}</div>
         <div class="s-thumb" data-act="preview" title="미리보기에서 보기">
           <img src="/media/${esc(s.thumbKey || s.key)}" alt="" loading="lazy">
           <span class="badge">${s.type === 'video' ? ic('video') + fmtDur(s.dur) : i + 1}</span>
@@ -802,6 +802,7 @@
     list.addEventListener('click', (e) => {
       const box = e.target.closest('input[data-sel]');
       if (!box) return;
+      if (dragJustEnded) { e.preventDefault(); e.stopPropagation(); return; }
       e.stopPropagation();
       const ch = cur();
       const id = box.closest('.slide').dataset.id;
@@ -864,56 +865,128 @@
       if (act === 'detail') { openDetails.has(s.id) ? openDetails.delete(s.id) : openDetails.add(s.id); renderPanel(); }
       if (act === 'menu') { e.stopPropagation(); showSlideMenu(btn, ch, i, s); }
     });
-    // 끌어서 순서 바꾸기
-    let dragId = null;
-    list.addEventListener('dragstart', (e) => {
-      const row = e.target.closest('.slide');
-      if (!row || !e.target.classList.contains('s-handle')) return;
-      dragId = row.dataset.id; row.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', dragId);
-      try { e.dataTransfer.setDragImage(row, 20, 20); } catch {}
-    });
-    list.addEventListener('dragover', (e) => {
-      if (!dragId) return;
-      e.preventDefault();
-      const row = e.target.closest('.slide');
-      $$('.slide, .set-drop', list).forEach((r) => r.classList.remove('drop-before', 'drop-after', 'over'));
-      const empty = e.target.closest('.set-drop');
-      if (empty) empty.classList.add('over');
-      if (row && row.dataset.id !== dragId) {
-        const r = row.getBoundingClientRect();
-        row.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
-      }
-    });
-    list.addEventListener('drop', (e) => {
-      if (!dragId) return;
-      e.preventDefault();
-      const row = e.target.closest('.slide');
-      const empty = e.target.closest('.set-drop');
+    bindPointerDrag(list);
+  }
+
+  /* ---------- 끌어서 옮기기 (마우스·손가락 모두) ----------
+     체크박스나 손잡이(⋮⋮)를 잡고 끌면 옮겨짐. 고른 슬라이드 위에서 끌면 고른 것 전체가 함께 움직임.
+     다른 슬라이드 위에 놓으면 그 앞/뒤로, 세트 제목이나 빈 세트에 놓으면 그 세트 맨 끝으로 들어감. */
+  let dragJustEnded = false;
+  function bindPointerDrag(list) {
+    list.addEventListener('pointerdown', (e) => {
+      const grip = e.target.closest('.s-check, .s-handle');
+      if (!grip || e.button > 0) return;
+      const row = grip.closest('.slide');
       const ch = cur();
-      if (row && row.dataset.id !== dragId) {
-        const after = row.classList.contains('drop-after');
-        const from = ch.slides.findIndex((x) => x.id === dragId);
-        const [m] = ch.slides.splice(from, 1);
-        const target = ch.slides.find((x) => x.id === row.dataset.id);
-        const moved = m.setId !== target.setId;
-        m.setId = target.setId;
-        let to = ch.slides.indexOf(target);
-        if (after) to++;
-        ch.slides.splice(to, 0, m);
-        changed({ render: true });
-        if (moved) toast(`‘${setById(ch, m.setId).name}’ 세트로 옮겼어요.`);
-      } else if (empty) {
-        const m = ch.slides.find((x) => x.id === dragId);
-        m.setId = empty.dataset.set;
-        sortBySets(ch);
-        changed({ render: true });
-        toast(`‘${setById(ch, m.setId).name}’ 세트로 옮겼어요.`);
-      }
-      dragId = null;
+      const sx = e.clientX, sy = e.clientY;
+      let drag = null;
+      const onMove = (ev) => {
+        if (!drag) {
+          if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+          drag = startDrag(ch, row, ev);
+        }
+        ev.preventDefault();
+        moveDrag(drag, ev.clientX, ev.clientY);
+      };
+      const finish = (ev, cancel) => {
+        removeEventListener('pointermove', onMove);
+        removeEventListener('pointerup', onUp);
+        removeEventListener('pointercancel', onCancel);
+        removeEventListener('keydown', onKey);
+        if (!drag) return;
+        dragJustEnded = true;
+        setTimeout(() => (dragJustEnded = false), 50);
+        endDrag(ch, drag, cancel);
+      };
+      const onUp = (ev) => finish(ev, false);
+      const onCancel = (ev) => finish(ev, true);
+      const onKey = (ev) => { if (ev.key === 'Escape') finish(ev, true); };
+      addEventListener('pointermove', onMove, { passive: false });
+      addEventListener('pointerup', onUp);
+      addEventListener('pointercancel', onCancel);
+      addEventListener('keydown', onKey);
     });
-    list.addEventListener('dragend', () => { dragId = null; renderPanel(); });
+  }
+  function startDrag(ch, row, ev) {
+    const id = row.dataset.id;
+    const ids = selected.has(id) && selected.size > 1 ? ch.slides.filter((s) => selected.has(s.id)).map((s) => s.id) : [id];
+    const first = ch.slides.find((s) => s.id === ids[0]);
+    const ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.innerHTML = `<img src="/media/${esc(first.thumbKey || first.key)}" alt=""><span><b>${ids.length > 1 ? `슬라이드 ${ids.length}개` : esc(first.name)}</b><small>옮기는 중…</small></span>`;
+    document.body.appendChild(ghost);
+    document.body.classList.add('dragging-slides');
+    ids.forEach((x) => document.querySelector(`.slide[data-id="${x}"]`)?.classList.add('dragging'));
+    const d = { ids, ghost, target: null, x: ev.clientX, y: ev.clientY, raf: 0 };
+    const tick = () => { autoScroll(d); d.raf = requestAnimationFrame(tick); };
+    d.raf = requestAnimationFrame(tick);
+    return d;
+  }
+  function autoScroll(d) {
+    const top = (innerWidth <= 960 ? ($('.preview-col')?.getBoundingClientRect().bottom || 0) : 0) + 70;
+    const bar = document.body.classList.contains('has-sel') && innerWidth <= 640 ? ($('#selbar')?.offsetHeight || 0) + 16 : 0;
+    const bottom = innerHeight - bar - 70;
+    if (d.y < top) scrollBy(0, -Math.min(24, (top - d.y) / 3 + 4));
+    else if (d.y > bottom) scrollBy(0, Math.min(24, (d.y - bottom) / 3 + 4));
+    else return;
+    findTarget(d); // 화면이 움직였으니 놓을 자리 다시 계산
+  }
+  function moveDrag(d, x, y) {
+    d.x = x; d.y = y;
+    d.ghost.style.transform = `translate(${x + 14}px, ${y + 14}px)`;
+    findTarget(d);
+  }
+  function findTarget(d) {
+    $$('.drop-before, .drop-after, .set-sec.drop-into, .set-drop.over').forEach((el) => el.classList.remove('drop-before', 'drop-after', 'drop-into', 'over'));
+    const el = document.elementFromPoint(d.x, d.y);
+    const ch = cur();
+    d.target = null;
+    if (!el) return;
+    const row = el.closest('#slideList .slide');
+    const sec = el.closest('#slideList .set-sec');
+    if (row && !d.ids.includes(row.dataset.id)) {
+      const r = row.getBoundingClientRect();
+      const before = d.y < r.top + r.height / 2;
+      row.classList.add(before ? 'drop-before' : 'drop-after');
+      const s = ch.slides.find((x) => x.id === row.dataset.id);
+      d.target = { setId: s.setId, rowId: s.id, before };
+    } else if (sec && !row) {
+      sec.classList.add('drop-into');
+      sec.querySelector('.set-drop')?.classList.add('over');
+      d.target = { setId: sec.dataset.set };
+    }
+    const label = d.ghost.querySelector('small');
+    const st = d.target && setById(ch, d.target.setId);
+    label.textContent = st ? `→ ‘${st.name}’ 세트${d.target.rowId ? '' : ' 맨 끝'}` : '옮길 자리에 놓으세요';
+  }
+  function endDrag(ch, d, cancel) {
+    cancelAnimationFrame(d.raf);
+    d.ghost.remove();
+    document.body.classList.remove('dragging-slides');
+    $$('.dragging, .drop-before, .drop-after, .drop-into, .set-drop.over').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after', 'drop-into', 'over'));
+    if (cancel || !d.target) return;
+    const before = ch.slides.map((s) => ({ s, setId: s.setId }));  // 되돌리기용
+    const moving = ch.slides.filter((s) => d.ids.includes(s.id));
+    const fromSets = new Set(moving.map((s) => s.setId));
+    ch.slides = ch.slides.filter((s) => !d.ids.includes(s.id));
+    moving.forEach((s) => (s.setId = d.target.setId));
+    let at;
+    if (d.target.rowId) {
+      at = ch.slides.findIndex((s) => s.id === d.target.rowId) + (d.target.before ? 0 : 1);
+    } else {
+      const last = ch.slides.map((s) => s.setId).lastIndexOf(d.target.setId);
+      at = last >= 0 ? last + 1 : ch.slides.length;
+    }
+    ch.slides.splice(at, 0, ...moving);
+    sortBySets(ch);
+    collapsedSets.delete(d.target.setId);
+    changed({ render: true });
+    const st = setById(ch, d.target.setId);
+    const crossed = [...fromSets].some((x) => x !== d.target.setId);
+    toast(crossed ? `${moving.length > 1 ? moving.length + '개를' : `‘${moving[0].name}’을(를)`} ‘${st.name}’ 세트로 옮겼어요.` : '순서를 바꿨어요.', {
+      label: '되돌리기',
+      run: () => { before.forEach((x) => (x.s.setId = x.setId)); ch.slides = before.map((x) => x.s); changed({ render: true }); },
+    }, 8000);
   }
 
   function closeMenu() { if (openMenu) { openMenu.remove(); openMenu = null; } }
