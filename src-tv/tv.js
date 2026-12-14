@@ -96,7 +96,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
 
   /* ---------- 받은 설정 적용 ---------- */
   function apply(ch) {
-    channel = ch;
+    channel = PREVIEW ? ch : S.forDevice(ch, deviceId()); // 이 TV만 따로 고른 세트가 있으면 반영
     st = S.settingsOf(ch);
     stage.style.setProperty('--bg', st.bgColor);
     stage.style.setProperty('--t', (st.transition === 'none' ? 0 : st.transitionSec) + 's');
@@ -431,6 +431,15 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   }
   setInterval(checkSleep, 30 * 1000);
 
+  /* ---------- 이 TV의 고유 번호 (관리 화면 [TV 연결]에서 TV마다 세트를 고를 때 씀) ---------- */
+  let myId = '';
+  function deviceId() {
+    if (myId) return myId;
+    try { myId = localStorage.getItem('sg-device') || ''; if (!myId) { myId = Math.random().toString(36).slice(2, 12); localStorage.setItem('sg-device', myId); } }
+    catch { myId = 'tmp' + Math.random().toString(36).slice(2, 8); }
+    return myId;
+  }
+
   /* ---------- 서버에서 받기 ---------- */
   const cacheKey = () => 'sg-data:' + code;
   async function poll() {
@@ -453,8 +462,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   }
   async function ping() {
     if (!code || PREVIEW) return;
-    let id = '';
-    try { id = localStorage.getItem('sg-device') || ''; if (!id) { id = Math.random().toString(36).slice(2, 12); localStorage.setItem('sg-device', id); } } catch {}
+    const id = deviceId();
     fetch('/api/ping/' + code, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ deviceId: id, screen: `${screen.width}x${screen.height}`, app: S.APP_VERSION, slide: current?.slide?.name || '', sleeping }),

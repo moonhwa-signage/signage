@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.2.2";
+  const APP_VERSION = "1.3.0";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -95,6 +95,15 @@ var __spreadValues = (a, b) => {
     for (const x of ss) if (x.id === s.setId) return x;
     return ss[0];
   }
+  function deviceSets(ch, deviceId) {
+    const d = ch && ch.devices && deviceId ? ch.devices[deviceId] : null;
+    return d && Array.isArray(d.sets) ? d.sets : null;
+  }
+  function forDevice(ch, deviceId) {
+    const pick = deviceSets(ch, deviceId);
+    if (!pick || !ch) return ch;
+    return Object.assign({}, ch, { sets: setsOf(ch).map((x) => Object.assign({}, x, { on: pick.indexOf(x.id) >= 0 })) });
+  }
   function orderedSlides(ch) {
     const out = [];
     for (const st of setsOf(ch)) for (const s of ch && ch.slides || []) if (setFor(ch, s) === st) out.push(s);
@@ -169,5 +178,5 @@ var __spreadValues = (a, b) => {
     const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16) || 0;
     return "rgba(".concat(n >> 16 & 255, ",").concat(n >> 8 & 255, ",").concat(n & 255, ",").concat(Math.max(0, Math.min(100, opacityPct)) / 100, ")");
   }
-  g.Signage = { APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

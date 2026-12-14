@@ -209,7 +209,19 @@ input[type="color"] { width: 44px; height: 36px; border: 1px solid var(--line); 
 .steps li { padding-left: 4px; }
 pre.cmd { background: #1b2430; color: #e7edf5; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
 .devices { display: grid; gap: 8px; }
-.device { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.device { padding: 12px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; }
+.device.custom { border-color: var(--navy); background: #fbfcff; }
+.dev-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.dev-info { min-width: 0; display: grid; gap: 4px; }
+.dev-name { font-weight: 700; width: 100%; max-width: 320px; min-width: 0; }
+.ok-text { color: var(--ok); }
+.dev-sets { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; align-items: center; padding-top: 10px; border-top: 1px dashed var(--line); }
+.dev-sets .lbl { font-weight: 600; font-size: 14px; color: var(--ink-2); }
+.dev-sets > .dev-checks, .dev-sets > .note { grid-column: 2; margin: 0; }
+.dev-checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.set-chk { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; background: #fff; }
+.set-chk.on { border-color: var(--navy); background: var(--navy-soft); font-weight: 600; }
+.preview-as { font-size: 13px; color: var(--navy); background: var(--navy-soft); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .dot { width: 12px; height: 12px; border-radius: 50%; background: #b8c0cb; }
 .dot.on { background: #22a35a; box-shadow: 0 0 0 4px rgba(34,163,90,.18); }
 .dot.sleep { background: #6c7a91; }
@@ -281,6 +293,10 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wr
   .qr { justify-self: center; }
   .code-big { font-size: 36px; }
   .ch-item { grid-template-columns: 1fr auto; }
+  .dev-top { grid-template-columns: auto minmax(0, 1fr); }
+  .dev-top > .row { grid-column: 1 / -1; }
+  .dev-sets { grid-template-columns: 1fr; }
+  .dev-sets > .dev-checks, .dev-sets > .note { grid-column: 1; }
   .ch-item .code { display: none; }
 }
 .s-acts { display: flex; align-items: center; gap: 4px; }

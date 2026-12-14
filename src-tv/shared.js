@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.2.2';
+  const APP_VERSION = '1.3.0';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -67,6 +67,17 @@
     for (const x of ss) if (x.id === s.setId) return x;
     return ss[0];
   }
+  // TV별 세트: ch.devices[기기ID].sets 가 배열이면 그 TV는 고른 세트만 켜진 것으로 봄 (없으면 화면 공통 켜기/끄기를 따름)
+  function deviceSets(ch, deviceId) {
+    const d = ch && ch.devices && deviceId ? ch.devices[deviceId] : null;
+    return d && Array.isArray(d.sets) ? d.sets : null;
+  }
+  function forDevice(ch, deviceId) {
+    const pick = deviceSets(ch, deviceId);
+    if (!pick || !ch) return ch;
+    return Object.assign({}, ch, { sets: setsOf(ch).map((x) => Object.assign({}, x, { on: pick.indexOf(x.id) >= 0 })) });
+  }
+
   // 세트 순서 → 세트 안 슬라이드 순서
   function orderedSlides(ch) {
     const out = [];
@@ -148,5 +159,5 @@
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(100, opacityPct)) / 100})`;
   }
 
-  g.Signage = { APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

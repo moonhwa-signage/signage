@@ -217,6 +217,7 @@
     curId = e.target.value; localStorage.setItem('sg-cur', curId);
     selected.clear();
     openDetails.clear();
+    previewDevice = null;
     renderPanel(); pushPreview(true);
   });
 
@@ -236,7 +237,7 @@
 
   /* ================= 미리보기 ================= */
   const frame = $('#preview');
-  let previewReady = false, previewT = null;
+  let previewReady = false, previewT = null, previewDevice = null, previewLabel = '';
   addEventListener('message', (e) => {
     if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
     if (e.data?.type === 'preview-ready') { previewReady = true; pushPreview(true); }
@@ -244,7 +245,10 @@
   function pushPreview(now) {
     if (!previewReady || !state) return;
     clearTimeout(previewT);
-    const send = () => frame.contentWindow.postMessage({ type: 'channel', channel: clone(cur()), sleepPreview: $('#sleepPreview').checked }, location.origin);
+    const view = previewDevice ? S.forDevice(cur(), previewDevice) : cur();
+    const send = () => frame.contentWindow.postMessage({ type: 'channel', channel: clone(view), sleepPreview: $('#sleepPreview').checked }, location.origin);
+    const tag = $('#previewAs');
+    if (tag) { tag.hidden = !previewDevice; tag.innerHTML = previewDevice ? `‘${esc(previewLabel)}’ 기준으로 보는 중 <button class="btn small ghost" id="previewReset">원래대로</button>` : ''; const rb = $('#previewReset'); if (rb) rb.onclick = () => { previewDevice = null; pushPreview(true); }; }
     now ? send() : (previewT = setTimeout(send, 150));
   }
   $('#sleepPreview').addEventListener('change', () => pushPreview(true));
@@ -564,6 +568,7 @@
         </div>`;
       }).join('')}</div>
       ${onCount === 0 ? `<p class="note warn">${ic('warn')} 켜진 세트가 없어서 TV에 아무것도 나오지 않아요.</p>` : ''}
+      ${(() => { const n = Object.values(ch.devices || {}).filter((d) => Array.isArray(d.sets)).length; return n ? `<p class="note">${ic('tv')} TV ${n}대는 [TV 연결]에서 세트를 따로 골라 두어서, 여기 켜기/끄기와 상관없이 정한 세트만 보여요.</p>` : ''; })()}
     </div>`;
   }
 
@@ -1271,7 +1276,7 @@
         </details>
       </div>
       <div class="card">
-        <div class="card-head"><h2>${ic('tv')} 연결된 TV <span class="sub">TV가 30분마다 신호를 보내요</span></h2><button class="btn small" id="refreshDev">새로고침</button></div>
+        <div class="card-head"><h2>${ic('tv')} 연결된 TV <span class="sub">TV마다 보여 줄 세트를 고를 수 있어요 · TV는 30분마다 신호를 보내요</span></h2><button class="btn small" id="refreshDev">새로고침</button></div>
         <div id="devices" class="devices"><span class="muted">불러오는 중…</span></div>
       </div>
       <div class="card">
@@ -1305,23 +1310,92 @@
     if (/Whale/.test(ua)) return '웨일'; if (/Edg\//.test(ua)) return '엣지'; if (/SamsungBrowser/.test(ua)) return '삼성 인터넷';
     if (/Tizen|Web0S|webOS/.test(ua)) return 'TV 브라우저'; if (/Chrome/.test(ua)) return '크롬'; if (/Safari/.test(ua)) return '사파리'; if (/Firefox/.test(ua)) return '파이어폭스'; return '브라우저';
   }
+  // TV 목록: 서버에서 받은 접속 기록(lastDevices) + 화면 설정의 TV별 이름·세트(ch.devices)
+  let lastDevices = null;
   async function loadDevices() {
     const box = $('#devices');
     if (!box) return;
     try {
       const r = await api('/api/status');
-      const ch = cur();
-      const list = r.devices.filter((d) => d.code === ch.code).sort((a, b) => b.at.localeCompare(a.at));
-      if (!list.length) { box.innerHTML = '<div class="empty" style="padding:20px"><b>아직 연결된 TV가 없어요</b>위 주소를 TV에서 열면 몇 분 안에 여기에 나타나요.</div>'; return; }
-      box.innerHTML = list.map((d) => {
-        const fresh = Date.now() - new Date(d.at).getTime() < 35 * 60000;
-        const stt = fresh ? (d.sleeping ? '꺼짐 시간(쉬는 중)' : '재생 중') : '연결 끊김';
-        return `<div class="device"><span class="dot ${fresh ? (d.sleeping ? 'sleep' : 'on') : ''}" title="${stt}"></span>
-          <div><b>${stt}</b> <span class="muted small-text">· 마지막 신호 ${ago(d.at)}</span><div class="muted small-text">${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app ? ` · 앱 v${esc(d.app)}${d.app !== S.APP_VERSION ? ' → 곧 새 버전으로 바뀌어요' : ''}` : ''}</div></div>
-          ${fresh ? '' : `<button class="btn small ghost" data-forget="${esc(d.deviceId)}">목록에서 빼기</button>`}</div>`;
-      }).join('');
-      $$('[data-forget]', box).forEach((b) => (b.onclick = async () => { await api(`/api/status?code=${ch.code}&device=${b.dataset.forget}`, { method: 'DELETE' }); loadDevices(); }));
+      lastDevices = r.devices;
+      drawDevices();
     } catch (e) { if (e.message !== 'AUTH') box.innerHTML = `<span class="muted">불러오지 못했어요: ${esc(e.message)}</span>`; }
+  }
+  const devCfg = (ch, id) => ((ch.devices = ch.devices || {})[id] = ch.devices[id] || { name: '', sets: null });
+  function drawDevices() {
+    const box = $('#devices');
+    if (!box || !lastDevices) return;
+    if (box.contains(document.activeElement) && document.activeElement.matches('.dev-name')) return; // 이름 입력 중에는 다시 그리지 않음
+    const ch = cur();
+    const list = lastDevices.filter((d) => d.code === ch.code).sort((a, b) => b.at.localeCompare(a.at));
+    if (!list.length) { box.innerHTML = '<div class="empty" style="padding:20px"><b>아직 연결된 TV가 없어요</b>위 주소를 TV에서 열면 몇 초 뒤 여기에 나타나요. [새로고침]을 눌러 보세요.</div>'; return; }
+    const onNames = onSetNames(ch);
+    box.innerHTML = list.map((d) => {
+      const fresh = Date.now() - new Date(d.at).getTime() < 35 * 60000;
+      const stt = fresh ? (d.sleeping ? '꺼짐 시간(쉬는 중)' : '재생 중') : '연결 끊김';
+      const cfg = (ch.devices || {})[d.deviceId] || { name: '', sets: null };
+      const custom = Array.isArray(cfg.sets);
+      const picked = custom ? ch.sets.filter((x) => cfg.sets.includes(x.id)) : [];
+      return `<div class="device ${custom ? 'custom' : ''}" data-dev="${esc(d.deviceId)}">
+        <div class="dev-top">
+          <span class="dot ${fresh ? (d.sleeping ? 'sleep' : 'on') : ''}" title="${stt}"></span>
+          <div class="dev-info">
+            <input class="inp dev-name" data-devname value="${esc(cfg.name || '')}" placeholder="TV 이름 (예: 1층 현관 TV)" maxlength="30" aria-label="TV 이름">
+            <div class="muted small-text"><b class="${fresh ? 'ok-text' : ''}">${stt}</b> · 마지막 신호 ${ago(d.at)} · ${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app ? ` · 앱 v${esc(d.app)}${d.app !== S.APP_VERSION ? ' → 곧 새 버전으로 바뀌어요' : ''}` : ''}</div>
+          </div>
+          <div class="row" style="gap:4px">
+            <button class="btn small" data-devprev title="오른쪽 미리보기를 이 TV 기준으로">${ic('eye')} 미리보기</button>
+            ${fresh ? '' : `<button class="btn small ghost" data-forget>목록에서 빼기</button>`}
+          </div>
+        </div>
+        <div class="dev-sets">
+          <span class="lbl">보여 줄 세트</span>
+          <div class="seg" role="group">
+            <button type="button" data-devmode="default" aria-pressed="${!custom}">화면 공통 설정 따르기</button>
+            <button type="button" data-devmode="custom" aria-pressed="${custom}">이 TV만 따로 고르기</button>
+          </div>
+          ${custom
+            ? `<div class="dev-checks">${ch.sets.map((x) => `<label class="chk set-chk ${cfg.sets.includes(x.id) ? 'on' : ''}"><input type="checkbox" data-devset="${x.id}" ${cfg.sets.includes(x.id) ? 'checked' : ''}> ${esc(x.name)} <span class="muted small-text">${slidesIn(ch, x.id).length}개</span></label>`).join('')}</div>
+               ${picked.length ? `<p class="note">이 TV는 슬라이드 탭의 세트 켜기/끄기와 상관없이 <b>${picked.map((x) => esc(x.name)).join(', ')}</b>만 보여 줘요.</p>` : `<p class="note warn">${ic('warn')} 고른 세트가 없어서 이 TV에는 아무것도 나오지 않아요.</p>`}`
+            : `<p class="note">지금 켜진 세트: <b>${onNames.length ? onNames.map(esc).join(', ') : '없음'}</b> <span class="muted">(슬라이드 탭에서 켜고 끄는 대로 따라가요)</span></p>`}
+        </div>
+      </div>`;
+    }).join('');
+    const devOf = (el) => el.closest('[data-dev]').dataset.dev;
+    $$('[data-devname]', box).forEach((inp) => {
+      inp.onchange = () => { devCfg(ch, devOf(inp)).name = inp.value.trim(); changed(); };
+      inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
+    });
+    $$('[data-devmode]', box).forEach((b) => (b.onclick = () => {
+      const id = devOf(b), c = devCfg(ch, id);
+      if (b.dataset.devmode === 'custom') { if (!Array.isArray(c.sets)) c.sets = ch.sets.filter((x) => x.on).map((x) => x.id); }
+      else c.sets = null;
+      changed(); drawDevices();
+      if (previewDevice === id) pushPreview(true);
+    }));
+    $$('[data-devset]', box).forEach((cb) => (cb.onchange = () => {
+      const id = devOf(cb), c = devCfg(ch, id);
+      const pick = new Set(c.sets || []);
+      cb.checked ? pick.add(cb.dataset.devset) : pick.delete(cb.dataset.devset);
+      c.sets = ch.sets.map((x) => x.id).filter((x) => pick.has(x)); // 세트 순서대로
+      changed(); drawDevices();
+      if (previewDevice === id) pushPreview(true);
+      toast('저장했어요. 이 TV에는 1~2분 안에 반영돼요.');
+    }));
+    $$('[data-devprev]', box).forEach((b) => (b.onclick = () => {
+      const id = devOf(b), c = (ch.devices || {})[id];
+      previewDevice = id;
+      previewLabel = c && c.name ? c.name : '이 TV';
+      pushPreview(true);
+      $('.preview-col')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }));
+    $$('[data-forget]', box).forEach((b) => (b.onclick = async () => {
+      const id = devOf(b);
+      await api(`/api/status?code=${ch.code}&device=${id}`, { method: 'DELETE' });
+      if (ch.devices && ch.devices[id]) { delete ch.devices[id]; changed(); }
+      if (previewDevice === id) { previewDevice = null; pushPreview(true); }
+      loadDevices();
+    }));
   }
 
   /* ================= 관리 탭 ================= */

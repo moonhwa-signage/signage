@@ -119,7 +119,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     return keys;
   }
   function apply(ch) {
-    channel = ch;
+    channel = PREVIEW ? ch : S.forDevice(ch, deviceId());
     st = S.settingsOf(ch);
     stage.style.setProperty("--bg", st.bgColor);
     stage.style.setProperty("--t", (st.transition === "none" ? 0 : st.transitionSec) + "s");
@@ -539,6 +539,20 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     });
   }
   setInterval(checkSleep, 30 * 1e3);
+  let myId = "";
+  function deviceId() {
+    if (myId) return myId;
+    try {
+      myId = localStorage.getItem("sg-device") || "";
+      if (!myId) {
+        myId = Math.random().toString(36).slice(2, 12);
+        localStorage.setItem("sg-device", myId);
+      }
+    } catch (e) {
+      myId = "tmp" + Math.random().toString(36).slice(2, 8);
+    }
+    return myId;
+  }
   const cacheKey = () => "sg-data:" + code;
   function poll() {
     return __async(this, null, function* () {
@@ -568,15 +582,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     return __async(this, null, function* () {
       var _a;
       if (!code || PREVIEW) return;
-      let id = "";
-      try {
-        id = localStorage.getItem("sg-device") || "";
-        if (!id) {
-          id = Math.random().toString(36).slice(2, 12);
-          localStorage.setItem("sg-device", id);
-        }
-      } catch (e) {
-      }
+      const id = deviceId();
       fetch("/api/ping/" + code, {
         method: "POST",
         headers: { "content-type": "application/json" },
