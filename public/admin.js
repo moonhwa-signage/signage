@@ -1,0 +1,1033 @@
+// 사이니지 관리자 화면
+(() => {
+  const S = window.Signage;
+  // 화면 아래에 보일 제작자·문의처 (비워 두면 표시 안 함). 예: '제작 ○○초 ○○○ · 문의 abc@korea.kr'
+  const CREDIT = '';
+
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  const IC = {
+    upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/>',
+    image: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/>',
+    video: '<rect x="2.5" y="5.5" width="13.5" height="13" rx="2"/><path d="M16 10l5.5-3v10L16 14"/>',
+    grip: '<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>',
+    more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+    down: '<path d="M6 9l6 6 6-6"/>', up: '<path d="M18 15l-6-6-6 6"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12.5A1.5 1.5 0 0 0 8 21h8a1.5 1.5 0 0 0 1.5-1.5l1-12.5M9 7V4.5h6V7"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    badge: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/>',
+    play: '<path d="M7 4.5v15l12-7.5z"/>',
+    tv: '<rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M8 20.5h8M12 16.5v4"/>',
+    frame: '<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="10" rx="1"/>',
+    sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', box: '<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7.5V12l3 2"/>',
+  };
+  const ic = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
+
+  /* ================= 서버 통신 ================= */
+  let token = localStorage.getItem('sg-admin-token') || '';
+  async function api(path, opt = {}) {
+    const headers = { ...(opt.headers || {}) };
+    if (token) headers.authorization = 'Bearer ' + token;
+    let body = opt.body;
+    if (body && typeof body === 'object' && !(body instanceof Blob)) { body = JSON.stringify(body); headers['content-type'] = 'application/json'; }
+    const r = await fetch(path, { method: opt.method || 'GET', headers, body, cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && j.code === 'AUTH') { showLogin('로그인 시간이 지났어요. 다시 들어와 주세요.'); throw new Error('AUTH'); }
+    if (!r.ok) { const e = new Error(j.error || `오류 (${r.status})`); e.status = r.status; e.code = j.code; throw e; }
+    return j;
+  }
+
+  /* ================= 상태 ================= */
+  let state = null, etag = null, curId = localStorage.getItem('sg-cur') || null, tab = 'slides';
+  const cur = () => state.channels.find((c) => c.id === curId) || state.channels[0];
+
+  function normalize() {
+    if (!state.channels?.length) state.channels = [{ id: uid(), code: newCode(), name: '기본 화면', settings: {}, slides: [] }];
+    for (const ch of state.channels) {
+      ch.settings = S.settingsOf(ch);
+      ch.slides = ch.slides || [];
+      for (const s of ch.slides) { s.schedule = s.schedule || {}; if (s.enabled === undefined) s.enabled = true; }
+    }
+    if (!state.channels.some((c) => c.id === curId)) curId = state.channels[0].id;
+  }
+  function newCode() {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let c;
+    do { c = Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => abc[n % abc.length]).join(''); }
+    while (state?.channels?.some((x) => x.code === c));
+    return c;
+  }
+
+  /* ================= 저장 ================= */
+  let saveTimer = null, saving = false, seq = 0, savedSeq = 0, lastSavedAt = null, saveFailed = false;
+  function changed(opts = {}) {
+    seq++;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 1200);
+    setSaveState();
+    if (opts.render) renderPanel();
+    if (opts.header) renderHeader();
+    pushPreview();
+  }
+  async function save() {
+    if (saving) return;
+    if (seq === savedSeq) return;
+    saving = true; saveFailed = false; setSaveState();
+    const mySeq = seq;
+    try {
+      const r = await api('/api/state', { method: 'PUT', body: { state, etag } });
+      etag = r.etag; savedSeq = mySeq; lastSavedAt = new Date();
+    } catch (e) {
+      if (e.code === 'CONFLICT') showConflict();
+      else if (e.message !== 'AUTH') saveFailed = true;
+    } finally {
+      saving = false; setSaveState();
+      if (!saveFailed && seq !== savedSeq && !$('#banner').dataset.conflict) save();
+    }
+  }
+  function setSaveState() {
+    const el = $('#saveState');
+    if (!el) return;
+    el.className = 'save-state';
+    if (saveFailed) { el.classList.add('bad'); el.innerHTML = `${ic('warn')} 저장 못 함 <button class="btn small" id="retrySave">다시 시도</button>`; $('#retrySave').onclick = save; }
+    else if (saving || seq !== savedSeq) el.textContent = '저장 중…';
+    else if (lastSavedAt) { el.classList.add('ok'); el.innerHTML = `${ic('check')} 저장됨 ${S.hm(lastSavedAt)}`; }
+    else el.textContent = '';
+  }
+  function showConflict() {
+    const b = $('#banner');
+    b.dataset.conflict = '1';
+    b.hidden = false;
+    b.innerHTML = `${ic('warn')} <span><b>다른 PC나 다른 창에서 먼저 바뀌었어요.</b> 방금 고친 내용은 아직 저장되지 않았어요.</span>
+      <button class="btn small" id="cfLoad">최신 내용 불러오기</button><button class="btn small" id="cfMine">내 내용으로 덮어쓰기</button>`;
+    $('#cfLoad').onclick = async () => { clearBanner(); await loadState(); renderAll(); toast('최신 내용을 불러왔어요.'); };
+    $('#cfMine').onclick = async () => {
+      const r = await api('/api/state'); etag = r.etag; clearBanner(); seq++; save();
+    };
+  }
+  function clearBanner() { const b = $('#banner'); b.hidden = true; b.innerHTML = ''; delete b.dataset.conflict; }
+  addEventListener('beforeunload', (e) => {
+    if (seq !== savedSeq || uploads.some((u) => u.status === 'up' || u.status === 'wait')) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  /* ================= 로그인 ================= */
+  function showLogin(msg) {
+    token = ''; localStorage.removeItem('sg-admin-token');
+    $('#app').hidden = true; $('#login').hidden = false;
+    $('#loginErr').textContent = msg || '';
+    setTimeout(() => $('#pw').focus(), 30);
+  }
+  $('#loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#loginErr').textContent = '확인하는 중…';
+    try {
+      const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#pw').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { $('#loginErr').textContent = j.error || '들어가지 못했어요.'; return; }
+      token = j.token; localStorage.setItem('sg-admin-token', token);
+      $('#pw').value = '';
+      await start();
+    } catch { $('#loginErr').textContent = '인터넷 연결을 확인해 주세요.'; }
+  });
+  $('#logoutBtn').onclick = () => showLogin('로그아웃했어요.');
+
+  async function loadState() {
+    const r = await api('/api/state');
+    state = r.state; etag = r.etag;
+    normalize();
+    seq = savedSeq = 0;
+  }
+  async function start() {
+    try { await loadState(); }
+    catch (e) { if (e.message !== 'AUTH') showLogin(e.message); return; }
+    $('#login').hidden = true; $('#app').hidden = false;
+    $('#ver').textContent = S.APP_VERSION;
+    $('#credit').textContent = CREDIT;
+    renderAll();
+    if (!etag) { seq++; save(); } // 처음 쓰는 경우 기본 화면 저장
+  }
+
+  /* ================= 화면 그리기 ================= */
+  function renderAll() { renderHeader(); setTab(tab); pushPreview(true); }
+  function renderHeader() {
+    const sel = $('#chSelect');
+    sel.innerHTML = state.channels.map((c) => `<option value="${c.id}" ${c.id === cur().id ? 'selected' : ''}>${esc(c.name)} · ${c.code}</option>`).join('') + '<option value="__new">＋ 새 화면 추가…</option>';
+  }
+  $('#chSelect').addEventListener('change', async (e) => {
+    if (e.target.value === '__new') { e.target.value = cur().id; await addChannel(); return; }
+    curId = e.target.value; localStorage.setItem('sg-cur', curId);
+    openDetails.clear();
+    renderPanel(); pushPreview(true);
+  });
+
+  $$('.tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  function setTab(t) {
+    tab = t;
+    $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'));
+    $$('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== t));
+    renderPanel();
+  }
+  function renderPanel() {
+    const p = $(`[data-panel="${tab}"]`);
+    if (!p || !state) return;
+    ({ slides: renderSlides, look: renderLook, tv: renderTv, manage: renderManage })[tab](p);
+  }
+
+  /* ================= 미리보기 ================= */
+  const frame = $('#preview');
+  let previewReady = false, previewT = null;
+  addEventListener('message', (e) => {
+    if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
+    if (e.data?.type === 'preview-ready') { previewReady = true; pushPreview(true); }
+  });
+  function pushPreview(now) {
+    if (!previewReady || !state) return;
+    clearTimeout(previewT);
+    const send = () => frame.contentWindow.postMessage({ type: 'channel', channel: clone(cur()), sleepPreview: $('#sleepPreview').checked }, location.origin);
+    now ? send() : (previewT = setTimeout(send, 150));
+  }
+  $('#sleepPreview').addEventListener('change', () => pushPreview(true));
+  function previewSlide(id) { if (previewReady) frame.contentWindow.postMessage({ type: 'goto', id }, location.origin); }
+
+  /* ================= 알림·대화 상자 ================= */
+  let toastT;
+  function toast(msg, action, ms = 5000) {
+    const t = $('#toast');
+    t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ''}`;
+    t.hidden = false;
+    if (action) t.querySelector('button').onclick = () => { t.hidden = true; action.run(); };
+    clearTimeout(toastT);
+    toastT = setTimeout(() => (t.hidden = true), ms);
+  }
+  function ask({ title, text = '', ok = '확인', danger = false, input = null }) {
+    return new Promise((res) => {
+      const d = document.createElement('dialog');
+      d.innerHTML = `<h3>${esc(title)}</h3>${text ? `<p>${text}</p>` : ''}${input !== null ? `<p><input class="inp" style="width:100%" value="${esc(input)}" maxlength="30"></p>` : ''}
+        <div class="acts"><button class="btn" value="no">취소</button><button class="btn primary" value="yes">${esc(ok)}</button></div>`;
+      if (danger) d.querySelector('[value=yes]').style.background = 'var(--bad)', d.querySelector('[value=yes]').style.borderColor = 'var(--bad)';
+      document.body.appendChild(d);
+      const inp = d.querySelector('input');
+      const finish = (v) => { d.close(); d.remove(); res(v); };
+      d.querySelector('[value=no]').onclick = () => finish(input !== null ? null : false);
+      d.querySelector('[value=yes]').onclick = () => finish(input !== null ? inp.value.trim() : true);
+      d.addEventListener('cancel', () => finish(input !== null ? null : false));
+      if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(inp.value.trim()); });
+      d.showModal();
+      (inp || d.querySelector('[value=yes]')).focus();
+      if (inp) inp.select();
+    });
+  }
+
+  /* ================= 올리기 ================= */
+  const uploads = []; // {id, name, pct, status, msg}
+  const PART = 10 * 1024 * 1024;
+  const IMG_OK = /^image\/(jpeg|png|gif|webp|bmp|avif)$/;
+  const VID_OK = /^video\/(mp4|webm|quicktime)$/;
+
+  function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + 'GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + 'MB' : Math.max(1, Math.round(b / 1e3)) + 'KB'; }
+  function fmtDur(sec) { sec = Math.round(sec || 0); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
+
+  function loadImage(src) {
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('사진을 열 수 없어요')); i.src = src; });
+  }
+  function canvasBlob(img, maxW, maxH, type = 'image/jpeg', q = 0.85) {
+    const w0 = img.naturalWidth || img.videoWidth, h0 = img.naturalHeight || img.videoHeight;
+    const k = Math.min(1, maxW / w0, maxH / h0);
+    const c = document.createElement('canvas');
+    c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return new Promise((res) => c.toBlob(res, type, q));
+  }
+  async function prepare(file) {
+    const type = file.type || '';
+    if (/heic|heif/i.test(type) || /\.(heic|heif)$/i.test(file.name)) throw new Error('아이폰 HEIC 사진은 TV에서 보이지 않아요. JPG로 바꿔서 올려 주세요(사진 앱 → 공유 → JPG로 저장).');
+    if (IMG_OK.test(type)) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await loadImage(url);
+        let w = img.naturalWidth, h = img.naturalHeight, main = file;
+        // 4K보다 큰 사진은 줄여서 올림 (TV 메모리·저장공간 아끼기). 움직이는 GIF는 그대로.
+        if (type !== 'image/gif' && (w > 3840 || h > 2160)) {
+          const outType = type === 'image/png' ? 'image/png' : 'image/jpeg';
+          main = await canvasBlob(img, 3840, 2160, outType, 0.9);
+          main.name = file.name.replace(/\.\w+$/, outType === 'image/png' ? '.png' : '.jpg');
+          const k = Math.min(3840 / w, 2160 / h); w = Math.round(w * k); h = Math.round(h * k);
+        }
+        const thumb = await canvasBlob(img, 480, 270);
+        return { kind: 'image', main, thumb, w, h, dur: 0 };
+      } finally { URL.revokeObjectURL(url); }
+    }
+    if (VID_OK.test(type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) {
+      const url = URL.createObjectURL(file);
+      const v = document.createElement('video');
+      v.muted = true; v.preload = 'auto'; v.playsInline = true; v.src = url;
+      try {
+        await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('이 영상은 브라우저에서 재생할 수 없는 형식이에요. MP4(H.264)로 바꿔서 올려 주세요.')); setTimeout(() => rej(new Error('영상 정보를 읽지 못했어요.')), 20000); });
+        const dur = v.duration;
+        if (!v.videoWidth) throw new Error('영상 화면을 읽지 못했어요. MP4(H.264)로 바꿔서 올려 주세요.');
+        v.currentTime = Math.min(1.5, dur / 3);
+        await new Promise((res) => { v.onseeked = res; setTimeout(res, 4000); });
+        const thumb = await canvasBlob(v, 480, 270);
+        return { kind: 'video', main: file, thumb, w: v.videoWidth, h: v.videoHeight, dur, mov: /quicktime/.test(type) || /\.mov$/i.test(file.name) };
+      } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
+    }
+    throw new Error('사진(JPG·PNG·GIF·WEBP)이나 영상(MP4·WEBM)만 올릴 수 있어요.');
+  }
+  function sendPart(q, blob, onProgress) {
+    return new Promise((res, rej) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', '/api/upload/part?' + q);
+      x.setRequestHeader('authorization', 'Bearer ' + token);
+      x.upload.onprogress = (e) => onProgress(e.loaded);
+      x.onload = () => { try { const j = JSON.parse(x.responseText); x.status < 300 ? res(j) : rej(new Error(j.error || '올리기 실패')); } catch { rej(new Error('올리기 실패')); } };
+      x.onerror = () => rej(new Error('인터넷 연결이 끊겼어요'));
+      x.send(blob);
+    });
+  }
+  async function putFile(blob, name, type, onProgress = () => {}) {
+    const st = await api('/api/upload/start', { method: 'POST', body: { name, type, size: blob.size } });
+    const parts = [];
+    try {
+      const n = Math.max(1, Math.ceil(blob.size / PART));
+      for (let i = 0; i < n; i++) {
+        const piece = blob.slice(i * PART, Math.min(blob.size, (i + 1) * PART));
+        const q = new URLSearchParams({ key: st.key, uploadId: st.uploadId, part: i + 1 });
+        let tries = 0, part;
+        for (;;) {
+          try { part = await sendPart(q, piece, (l) => onProgress(i * PART + l)); break; }
+          catch (e) { if (++tries >= 3) throw e; await new Promise((r) => setTimeout(r, 1500 * tries)); }
+        }
+        parts.push(part);
+      }
+      await api('/api/upload/complete', { method: 'POST', body: { key: st.key, uploadId: st.uploadId, parts } });
+      return st.key;
+    } catch (e) {
+      api('/api/upload/abort', { method: 'POST', body: { key: st.key, uploadId: st.uploadId } }).catch(() => {});
+      throw e;
+    }
+  }
+
+  let uploading = false;
+  function addFiles(files) {
+    const chId = cur().id;
+    for (const f of files) uploads.push({ id: uid(), file: f, chId, name: f.name, pct: 0, status: 'wait', msg: '기다리는 중' });
+    renderUploads();
+    runUploads();
+  }
+  async function runUploads() {
+    if (uploading) return;
+    uploading = true;
+    try {
+      for (;;) {
+        const u = uploads.find((x) => x.status === 'wait');
+        if (!u) break;
+        u.status = 'up'; u.msg = '준비 중…'; drawUpload(u);
+        try {
+          const p = await prepare(u.file);
+          const total = p.main.size + p.thumb.size;
+          u.msg = fmtSize(p.main.size);
+          const mainKey = await putFile(p.main, p.main.name || u.file.name, p.main.type || u.file.type, (l) => { u.pct = Math.round((l / total) * 100); drawUpload(u); });
+          const thumbKey = await putFile(p.thumb, 'thumb.jpg', 'image/jpeg');
+          const slide = {
+            id: uid(), key: mainKey, thumbKey, type: p.kind, name: u.file.name.replace(/\.\w+$/, ''), size: p.main.size,
+            w: p.w, h: p.h, dur: p.dur, enabled: true, seconds: null, fit: null, sound: null, schedule: {}, addedAt: new Date().toISOString(),
+          };
+          const ch = state.channels.find((c) => c.id === u.chId) || cur();
+          ch.slides.push(slide);
+          u.status = 'done'; u.pct = 100; u.msg = p.mov ? '올림 · MOV 영상은 TV에 따라 안 나올 수 있어요' : '올림 ✓';
+          changed({ render: tab === 'slides' });
+          setTimeout(() => { const i = uploads.indexOf(u); if (i >= 0 && u.status === 'done') { uploads.splice(i, 1); renderUploads(); } }, p.mov ? 12000 : 3000);
+        } catch (e) {
+          if (e.message === 'AUTH') { u.status = 'wait'; break; }
+          u.status = 'fail'; u.msg = e.message;
+        }
+        drawUpload(u);
+      }
+    } finally { uploading = false; }
+  }
+  function uploadHtml(u) {
+    return `<div class="up-item ${u.status === 'done' ? 'done' : u.status === 'fail' ? 'fail' : ''}" data-up="${u.id}">
+      <span>${esc(u.name)}</span><span class="msg">${esc(u.msg)}${u.status === 'up' && u.pct ? ` · ${u.pct}%` : ''}${u.status === 'fail' ? ` <button class="btn small" data-upx="${u.id}">닫기</button>` : ''}</span>
+      <div class="bar"><i style="width:${u.pct}%"></i></div></div>`;
+  }
+  function drawUpload(u) {
+    const el = document.querySelector(`[data-up="${u.id}"]`);
+    if (el) el.outerHTML = uploadHtml(u);
+  }
+  function renderUploads() {
+    const box = $('#uploads');
+    if (box) box.innerHTML = uploads.map(uploadHtml).join('');
+  }
+  document.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-upx]');
+    if (x) { const i = uploads.findIndex((u) => u.id === x.dataset.upx); if (i >= 0) uploads.splice(i, 1); renderUploads(); }
+  });
+  $('#filePick').addEventListener('change', (e) => { addFiles(Array.from(e.target.files)); e.target.value = ''; });
+
+  /* ================= 슬라이드 탭 ================= */
+  const openDetails = new Set();
+  let openMenu = null;
+
+  function cycleSeconds(ch) {
+    const st = ch.settings, now = new Date();
+    return ch.slides.filter((s) => S.isPlayable(s, now)).reduce((a, s) => a + (s.type === 'video' ? s.dur || 0 : s.seconds || st.interval), 0);
+  }
+  function fmtLong(sec) { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m ? `${m}분${s ? ' ' + s + '초' : ''}` : `${s}초`; }
+
+  function renderSlides(p) {
+    const ch = cur(), st = ch.settings, now = new Date();
+    const playing = ch.slides.filter((s) => S.isPlayable(s, now)).length;
+    p.innerHTML = `
+      <div class="summary">
+        <span class="pill">슬라이드 <b>${ch.slides.length}</b>개</span>
+        <span class="pill">지금 재생 <b>${playing}</b>개</span>
+        ${playing ? `<span class="pill">한 바퀴 약 <b>${fmtLong(cycleSeconds(ch))}</b></span>` : ''}
+      </div>
+      <div class="card">
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="사진이나 영상 올리기">
+          <div class="big-ic">${ic('upload')}</div>
+          <b><span class="pc-only">사진·영상을 여기에 끌어다 놓거나, </span>눌러서 사진·영상 고르기</b>
+          <span>여러 개를 한 번에 올릴 수 있어요 · 사진 JPG·PNG·GIF, 영상 MP4 · 가장 잘 맞는 크기 1920×1080(16:9)</span>
+        </div>
+        <div class="uploads" id="uploads"></div>
+      </div>
+      ${ch.slides.length ? `<div class="slides" id="slideList">${ch.slides.map((s, i) => slideHtml(s, i, st)).join('')}</div>
+        <p class="note">순서는 ⋯ 메뉴의 ‘위로·아래로’로 바꿔요<span class="pc-only"> (왼쪽 손잡이 ⋮⋮를 끌어도 돼요)</span>. 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 TV에서 건너뜁니다.</p>`
+      : `<div class="empty"><b>아직 슬라이드가 없어요</b>위 상자에 사진이나 영상을 올리면 자동으로 TV에서 차례대로 넘어가요.</div>`}`;
+    renderUploads();
+    bindDrop();
+    bindSlideList();
+  }
+
+  function slideHtml(s, i, st) {
+    const status = S.slideStatus(s);
+    const ratio = s.w && s.h ? s.w / s.h : 16 / 9;
+    const off169 = Math.abs(ratio - 16 / 9) > 0.03;
+    const fitMode = s.fit || st.fit;
+    const meta = [];
+    if (s.type === 'video') {
+      meta.push(`영상 ${fmtDur(s.dur)}`);
+      meta.push((s.sound ?? st.video.sound) ? '소리 켬' : '소리 끔');
+    } else meta.push(`사진 · ${s.seconds || st.interval}초`);
+    if (off169) meta.push(`<span class="warn" title="${s.w}×${s.h}">16:9 아님 · ${fitMode === 'cover' ? '꽉 채우기(가장자리 잘림)' : '전체 보이기(여백)'}</span>`);
+    const sch = S.scheduleText(s.schedule);
+    if (sch) meta.push(`<span class="sched">${ic('cal')} ${esc(sch)}</span>`);
+    const open = openDetails.has(s.id);
+    return `<div class="slide ${s.enabled === false ? 'disabled' : ''}" data-id="${s.id}">
+      <div class="s-row">
+        <div class="s-handle" title="끌어서 순서 바꾸기" draggable="true">${ic('grip')}</div>
+        <div class="s-thumb" data-act="preview" title="미리보기에서 보기">
+          <img src="/media/${esc(s.thumbKey || s.key)}" alt="" loading="lazy">
+          <span class="badge">${s.type === 'video' ? ic('video') + fmtDur(s.dur) : i + 1}</span>
+        </div>
+        <div class="s-info">
+          <input class="s-name" value="${esc(s.name)}" data-sf="name" aria-label="슬라이드 이름" maxlength="60">
+          <div class="s-meta">${meta.join('<span>·</span>')}</div>
+        </div>
+        <span class="chip ${status.code}">${status.code === 'playing' ? ic('play') : status.code === 'off' ? '' : ic('clock')}${esc(status.label)}</span>
+        <div class="s-acts">
+          <label class="switch" title="TV에 보이기"><input type="checkbox" data-sf="enabled" ${s.enabled !== false ? 'checked' : ''}><span class="tg"></span><span class="sr">TV에 보이기</span></label>
+          <button class="icon-btn" data-act="detail" aria-expanded="${open}" title="재생 시간·기간 설정">${ic(open ? 'up' : 'down')}</button>
+          <div class="menu-wrap"><button class="icon-btn" data-act="menu" title="더 보기" aria-haspopup="true">${ic('more')}</button></div>
+        </div>
+      </div>
+      ${open ? detailHtml(s, st) : ''}
+    </div>`;
+  }
+
+  function segSlide(field, cur, opts) {
+    return `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-sseg="${field}" data-v='${esc(JSON.stringify(v))}' aria-pressed="${JSON.stringify(cur) === JSON.stringify(v)}">${esc(l)}</button>`).join('')}</div>`;
+  }
+  function daysHtml(attr, days, emptyMeansAll) {
+    const set = new Set(days || []);
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    return `<div class="days" ${attr}>${order.map((d) => `<button type="button" data-day="${d}" class="${d === 0 ? 'sun' : ''}" aria-pressed="${set.has(d)}">${S.DAY[d]}</button>`).join('')}</div>
+      ${emptyMeansAll ? `<span class="pos-label">${set.size === 0 || set.size === 7 ? '매일' : ''}</span>` : ''}`;
+  }
+
+  function detailHtml(s, st) {
+    const sc = s.schedule || {};
+    return `<div class="s-detail fields">
+      ${s.type === 'video'
+        ? `<div class="field"><span class="lbl">보여 주는 시간</span><span>영상 길이만큼 끝까지 (${fmtDur(s.dur)})</span></div>
+           <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
+        : `<div class="field"><label for="sec-${s.id}">보여 주는 시간</label><div class="row"><input id="sec-${s.id}" class="inp num" type="number" min="2" max="600" placeholder="${st.interval}" value="${s.seconds || ''}" data-sf="seconds"> 초 <span class="muted small-text">비우면 기본 ${st.interval}초</span></div></div>`}
+      <div class="field"><span class="lbl">화면 맞춤</span>${segSlide('fit', s.fit ?? null, [[null, `기본 (${st.fit === 'cover' ? '꽉 채우기' : '전체 보이기'})`], ['contain', '전체 보이기'], ['cover', '꽉 채우기']])}</div>
+      <div class="field"><span class="lbl">보여 줄 기간</span>
+        <div class="row"><input type="date" class="inp date" data-sc="from" value="${sc.from || ''}" aria-label="시작일"> ~ <input type="date" class="inp date" data-sc="to" value="${sc.to || ''}" aria-label="마지막 날">
+        <button class="btn small" data-quick="week">이번 주까지</button><button class="btn small" data-quick="month">이번 달까지</button>${sc.from || sc.to ? '<button class="btn small ghost" data-quick="clear">기간 지우기</button>' : ''}</div></div>
+      <div class="hint field"><span></span><span class="hint" style="margin:0">마지막 날이 지나면 TV에서 저절로 빠져요. 비워 두면 늘 보여요.</span></div>
+      <div class="field"><span class="lbl">요일</span><div class="row">${daysHtml('data-sdays', sc.days, true)}<button class="btn small ghost" data-quick="weekday">평일만</button><button class="btn small ghost" data-quick="everyday">매일</button></div></div>
+      <div class="field"><span class="lbl">시간</span><div class="row"><input type="time" class="inp time" data-sc="start" value="${sc.start || ''}" aria-label="시작 시각"> ~ <input type="time" class="inp time" data-sc="end" value="${sc.end || ''}" aria-label="끝 시각">${sc.start || sc.end ? '<button class="btn small ghost" data-quick="notime">하루 종일</button>' : '<span class="muted small-text">비우면 하루 종일</span>'}</div></div>
+    </div>`;
+  }
+
+  function findSlide(el) {
+    const row = el.closest('.slide');
+    if (!row) return {};
+    const ch = cur();
+    const i = ch.slides.findIndex((x) => x.id === row.dataset.id);
+    return { ch, i, s: ch.slides[i], row };
+  }
+
+  function bindDrop() {
+    const d = $('#drop');
+    if (!d) return;
+    d.onclick = () => $('#filePick').click();
+    d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#filePick').click(); } };
+    d.ondragover = (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); d.classList.add('over'); } };
+    d.ondragleave = () => d.classList.remove('over');
+    d.ondrop = (e) => { e.preventDefault(); d.classList.remove('over'); addFiles(Array.from(e.dataTransfer.files)); };
+  }
+
+  function bindSlideList() {
+    const list = $('#slideList');
+    if (!list) return;
+    // 값 바꾸기
+    list.addEventListener('change', (e) => {
+      const { s } = findSlide(e.target);
+      if (!s) return;
+      const f = e.target.dataset.sf, scf = e.target.dataset.sc;
+      if (f === 'enabled') { s.enabled = e.target.checked; changed({ render: true }); }
+      else if (f === 'name') { s.name = e.target.value.trim() || s.name; changed(); }
+      else if (f === 'seconds') { const v = Math.round(Number(e.target.value)); s.seconds = v >= 2 ? Math.min(600, v) : null; changed({ render: true }); }
+      else if (scf) {
+        s.schedule[scf] = e.target.value || '';
+        if (s.schedule.from && s.schedule.to && s.schedule.from > s.schedule.to) { toast('마지막 날이 시작일보다 빨라서 두 날짜를 바꿨어요.'); [s.schedule.from, s.schedule.to] = [s.schedule.to, s.schedule.from]; }
+        changed({ render: true });
+      }
+    });
+    list.addEventListener('keydown', (e) => { if (e.target.classList.contains('s-name') && e.key === 'Enter') e.target.blur(); });
+    // 버튼
+    list.addEventListener('click', async (e) => {
+      const { ch, i, s, row } = findSlide(e.target);
+      if (!s) return;
+      const btn = e.target.closest('button, [data-act]');
+      if (!btn) return;
+      if (btn.dataset.sseg) {
+        s[btn.dataset.sseg] = JSON.parse(btn.dataset.v);
+        changed({ render: true });
+        return;
+      }
+      if (btn.dataset.day !== undefined) {
+        const d = Number(btn.dataset.day);
+        const set = new Set(s.schedule.days || []);
+        set.has(d) ? set.delete(d) : set.add(d);
+        s.schedule.days = set.size === 7 ? [] : [...set].sort();
+        changed({ render: true });
+        return;
+      }
+      const q = btn.dataset.quick;
+      if (q) {
+        const t = new Date();
+        if (q === 'week') { const e2 = new Date(t); e2.setDate(t.getDate() + ((5 - t.getDay() + 7) % 7)); s.schedule.to = S.ymd(e2); if (!s.schedule.from) s.schedule.from = S.ymd(t); }
+        if (q === 'month') { s.schedule.to = S.ymd(new Date(t.getFullYear(), t.getMonth() + 1, 0)); if (!s.schedule.from) s.schedule.from = S.ymd(t); }
+        if (q === 'clear') { s.schedule.from = ''; s.schedule.to = ''; }
+        if (q === 'weekday') s.schedule.days = [1, 2, 3, 4, 5];
+        if (q === 'everyday') s.schedule.days = [];
+        if (q === 'notime') { s.schedule.start = ''; s.schedule.end = ''; }
+        changed({ render: true });
+        return;
+      }
+      const act = btn.dataset.act;
+      if (act === 'preview') previewSlide(s.id);
+      if (act === 'detail') { openDetails.has(s.id) ? openDetails.delete(s.id) : openDetails.add(s.id); renderPanel(); }
+      if (act === 'menu') { e.stopPropagation(); showSlideMenu(btn, ch, i, s); }
+    });
+    // 끌어서 순서 바꾸기
+    let dragId = null;
+    list.addEventListener('dragstart', (e) => {
+      const row = e.target.closest('.slide');
+      if (!row || !e.target.classList.contains('s-handle')) return;
+      dragId = row.dataset.id; row.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragId);
+      try { e.dataTransfer.setDragImage(row, 20, 20); } catch {}
+    });
+    list.addEventListener('dragover', (e) => {
+      if (!dragId) return;
+      e.preventDefault();
+      const row = e.target.closest('.slide');
+      $$('.slide', list).forEach((r) => r.classList.remove('drop-before', 'drop-after'));
+      if (row && row.dataset.id !== dragId) {
+        const r = row.getBoundingClientRect();
+        row.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
+      }
+    });
+    list.addEventListener('drop', (e) => {
+      if (!dragId) return;
+      e.preventDefault();
+      const row = e.target.closest('.slide');
+      const ch = cur();
+      if (row && row.dataset.id !== dragId) {
+        const after = row.classList.contains('drop-after');
+        const from = ch.slides.findIndex((x) => x.id === dragId);
+        const [m] = ch.slides.splice(from, 1);
+        let to = ch.slides.findIndex((x) => x.id === row.dataset.id);
+        if (after) to++;
+        ch.slides.splice(to, 0, m);
+        changed({ render: true });
+      }
+      dragId = null;
+    });
+    list.addEventListener('dragend', () => { dragId = null; renderPanel(); });
+  }
+
+  function closeMenu() { if (openMenu) { openMenu.remove(); openMenu = null; } }
+  document.addEventListener('click', (e) => { if (openMenu && !openMenu.contains(e.target)) closeMenu(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+  function showSlideMenu(btn, ch, i, s) {
+    closeMenu();
+    const others = state.channels.filter((c) => c.id !== ch.id);
+    const m = document.createElement('div');
+    m.className = 'menu';
+    m.innerHTML = `
+      <button data-m="preview">${ic('eye')} 미리보기에서 보기</button>
+      <hr>
+      <button data-m="top" ${i === 0 ? 'disabled' : ''}>${ic('up')} 맨 위로</button>
+      <button data-m="up" ${i === 0 ? 'disabled' : ''}>${ic('up')} 위로 한 칸</button>
+      <button data-m="down" ${i === ch.slides.length - 1 ? 'disabled' : ''}>${ic('down')} 아래로 한 칸</button>
+      <button data-m="bottom" ${i === ch.slides.length - 1 ? 'disabled' : ''}>${ic('down')} 맨 아래로</button>
+      ${others.length ? '<hr>' + others.map((c) => `<button data-m="copy" data-to="${c.id}">${ic('copy')} ‘${esc(c.name)}’ 화면에도 넣기</button>`).join('') : ''}
+      <hr>
+      <button data-m="del" class="danger">${ic('trash')} 지우기</button>`;
+    btn.parentElement.appendChild(m);
+    openMenu = m;
+    // 화면 아래로 넘치면 위로 펼치기
+    const r = m.getBoundingClientRect();
+    if (r.bottom > innerHeight - 8) { m.style.top = 'auto'; m.style.bottom = '100%'; }
+    m.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-m]');
+      if (!b || b.disabled) return;
+      e.stopPropagation();
+      closeMenu();
+      const act = b.dataset.m;
+      const move = (to) => { const [x] = ch.slides.splice(i, 1); ch.slides.splice(to, 0, x); changed({ render: true }); };
+      if (act === 'preview') previewSlide(s.id);
+      if (act === 'top') move(0);
+      if (act === 'up') move(i - 1);
+      if (act === 'down') move(i + 1);
+      if (act === 'bottom') move(ch.slides.length - 1);
+      if (act === 'copy') {
+        const to = state.channels.find((c) => c.id === b.dataset.to);
+        to.slides.push({ ...clone(s), id: uid() });
+        changed();
+        toast(`‘${to.name}’ 화면 맨 뒤에 넣었어요.`);
+      }
+      if (act === 'del') {
+        const removed = ch.slides.splice(i, 1)[0];
+        openDetails.delete(removed.id);
+        changed({ render: true });
+        toast(`‘${removed.name}’을(를) 지웠어요.`, { label: '되돌리기', run: () => { ch.slides.splice(Math.min(i, ch.slides.length), 0, removed); changed({ render: true }); } }, 8000);
+      }
+    });
+  }
+
+  // 1분마다 상태(재생 중/예약) 다시 계산
+  setInterval(() => {
+    if (state && tab === 'slides' && !document.activeElement?.matches('input, textarea, select') && !openMenu) renderPanel();
+  }, 60 * 1000);
+
+  /* ================= 화면 꾸미기 탭 ================= */
+  const get = (o, path) => path.split('.').reduce((a, k) => a?.[k], o);
+  const set = (o, path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((a, k) => (a[k] = a[k] || {}), o)[last] = v; };
+
+  const C = {
+    slider: (path, min, max, step, fmt) => {
+      const v = get(cur().settings, path);
+      return `<div class="row"><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-path="${path}" data-type="num" data-fmt="${fmt}" aria-label="${fmt}"><span class="val" data-val="${path}">${fmtVal(v, fmt)}</span></div>`;
+    },
+    toggle: (path, label) => `<label class="switch"><input type="checkbox" data-path="${path}" data-type="bool" ${get(cur().settings, path) ? 'checked' : ''}><span class="tg"></span><span>${label}</span></label>`,
+    check: (path, label) => `<label class="chk"><input type="checkbox" data-path="${path}" data-type="bool" ${get(cur().settings, path) ? 'checked' : ''}> ${label}</label>`,
+    color: (path, sw = []) => `<div class="row"><input type="color" value="${get(cur().settings, path)}" data-path="${path}" data-type="str" aria-label="색 고르기"><div class="swatches">${sw.map((c) => `<button type="button" style="background:${c}" data-swatch="${path}" data-c="${c}" title="${c}"></button>`).join('')}</div></div>`,
+    pos: (path) => {
+      const v = get(cur().settings, path);
+      return `<div class="row"><div class="pos" role="group">${S.POSITIONS.map(([k, l]) => `<button type="button" data-pos="${path}" data-v="${k}" aria-pressed="${v === k}" title="${l}" aria-label="${l}"></button>`).join('')}</div><span class="pos-label">${S.POSITIONS.find((x) => x[0] === v)?.[1] || ''}</span></div>`;
+    },
+    time: (path) => `<input type="time" class="inp time" value="${get(cur().settings, path)}" data-path="${path}" data-type="str">`,
+  };
+  function fmtVal(v, fmt) {
+    if (fmt === 'sec') return v + '초';
+    if (fmt === 'sec1') return Number(v).toFixed(1) + '초';
+    if (fmt === 'pct') return v + '%';
+    if (String(fmt).startsWith('rel')) return Math.round((v / Number(fmt.slice(3))) * 100) + '%';
+    if (fmt === 'pxw') return Math.round((v / 1920) * 100) + '% (화면 폭)';
+    if (fmt === 'speed') return ['', '아주 느리게', '느리게', '보통', '빠르게', '아주 빠르게'][v];
+    return v;
+  }
+  // 세그먼트 버튼 (값은 JSON으로 보관)
+  function segS(path, opts) {
+    const v = get(cur().settings, path);
+    return `<div class="seg" role="group">${opts.map(([val, l]) => `<button type="button" data-seg="${path}" data-v='${esc(JSON.stringify(val))}' aria-pressed="${JSON.stringify(v) === JSON.stringify(val)}">${esc(l)}</button>`).join('')}</div>`;
+  }
+
+  function section(key, icon, title, sub, body, showPath) {
+    const on = showPath ? get(cur().settings, showPath) : true;
+    return `<div class="card ${on ? '' : 'off'}" data-sec="${key}">
+      <div class="card-head"><h2>${ic(icon)} ${title} ${sub ? `<span class="sub">${sub}</span>` : ''}</h2>
+        <div class="row">${showPath ? C.toggle(showPath, showPath.endsWith('enabled') ? (on ? '사용' : '안 씀') : on ? '보이기' : '숨김') : ''}<button class="btn small ghost" data-reset="${key}" title="이 부분만 처음 값으로">기본값</button></div></div>
+      <div class="card-body fields">${body}</div></div>`;
+  }
+  const F = (label, html, hint) => `<div class="field"><span class="lbl">${label}</span>${html}</div>${hint ? `<div class="field"><span></span><span class="hint" style="margin:0">${hint}</span></div>` : ''}`;
+
+  function renderLook(p) {
+    const st = cur().settings;
+    const logoUrl = st.logo.key ? '/media/' + st.logo.key : '';
+    const sleepUrl = st.sleep.imageKey ? '/media/' + st.sleep.imageKey : '';
+    p.innerHTML = `
+      ${section('slide', 'play', '슬라이드 넘김', '', `
+        ${F('사진 보여 주는 시간', C.slider('interval', 3, 60, 1, 'sec'), '영상은 이 값과 상관없이 끝까지 재생돼요. 슬라이드마다 따로 정할 수도 있어요.')}
+        ${F('넘어가는 효과', segS('transition', [['fade', '서서히'], ['slide', '밀어내기'], ['zoom', '확대'], ['none', '없음']]))}
+        ${st.transition !== 'none' ? F('효과 속도', C.slider('transitionSec', 0.3, 3, 0.1, 'sec1')) : ''}
+        ${F('순서', segS('shuffle', [[false, '차례대로'], [true, '무작위']]))}
+        ${F('16:9가 아닌 사진', segS('fit', [['contain', '전체 보이기'], ['cover', '꽉 채우기']]), st.fit === 'contain' ? '사진 전체가 보이고, 남는 자리는 아래 방식으로 채워요.' : '화면을 가득 채우고, 넘치는 가장자리는 잘려요.')}
+        ${st.fit === 'contain' ? F('남는 자리', `<div class="row">${segS('fitBg', [['blur', '흐린 사진'], ['color', '단색']])}${st.fitBg === 'color' ? C.color('bgColor', ['#000000', '#ffffff', '#16325c']) : ''}</div>`) : ''}
+      `)}
+      ${section('video', 'sound', '영상', '', `
+        ${F('소리', segS('video.sound', [[false, '끄기'], [true, '켜기']]), '브라우저는 사람이 화면을 한 번 누르기 전까지 소리를 막을 수 있어요. TV를 켠 뒤 한 번 눌러 주거나, [TV 연결]의 ‘자동 실행 바로가기’를 쓰면 처음부터 소리가 나요.')}
+        ${st.video.sound ? F('음량', C.slider('video.volume', 0, 100, 5, 'pct')) : ''}
+      `)}
+      ${section('clock', 'clock', '시계', '', `
+        ${F('위치', C.pos('clock.pos'))}
+        ${F('크기', C.slider('clock.size', 30, 220, 2, 'rel72'))}
+        ${F('표시', `<div class="row">${segS('clock.h24', [[false, '오전/오후'], [true, '24시간']])}${C.check('clock.seconds', '초')}${C.check('clock.date', '날짜·요일')}</div>`)}
+        ${F('글자색', C.color('clock.color', ['#ffffff', '#ffd54a', '#111111']))}
+        ${F('배경 상자', `<div class="row">${C.check('clock.box', '어두운 상자 깔기')}${st.clock.box ? C.slider('clock.boxOpacity', 10, 90, 5, 'pct') : ''}</div>`, '밝은 사진 위에서도 글자가 잘 보이게 해요.')}
+      `, 'clock.show')}
+      ${section('weather', 'sun', '날씨', '15분마다 새로 받음', `
+        ${F('지역', `<select class="inp" data-city>${S.CITIES.map(([n]) => `<option ${n === st.weather.place ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+        ${F('위치', C.pos('weather.pos'), st.weather.pos === st.clock.pos && st.clock.show ? '시계와 같은 자리면 시계 아래에 붙어서 나와요.' : '')}
+        ${F('크기', C.slider('weather.size', 20, 120, 2, 'rel40'))}
+        ${F('표시', C.check('weather.minmax', '최저·최고 기온'))}
+        ${F('글자색', C.color('weather.color', ['#ffffff', '#ffd54a', '#111111']))}
+        ${F('배경 상자', `<div class="row">${C.check('weather.box', '어두운 상자 깔기')}${st.weather.box ? C.slider('weather.boxOpacity', 10, 90, 5, 'pct') : ''}</div>`)}
+      `, 'weather.show')}
+      ${section('ticker', 'text', '한 줄 문구', '자막 띠', `
+        ${F('문구', `<textarea class="inp" data-path="ticker.text" data-type="str" placeholder="예: 12월 19일(금)은 방과후 학부모 공개수업이 있습니다.&#10;한 줄에 하나씩 쓰면 번갈아 나와요.">${esc(st.ticker.text)}</textarea>`, '여러 줄을 쓰면 ‘흐르기’는 이어서, ‘고정’은 8초마다 번갈아 보여 줘요.')}
+        ${F('방식', segS('ticker.mode', [['scroll', '오른쪽→왼쪽 흐르기'], ['fixed', '고정']]))}
+        ${st.ticker.mode === 'scroll' ? F('흐르는 속도', C.slider('ticker.speed', 1, 5, 1, 'speed')) : F('정렬', segS('ticker.align', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]))}
+        ${F('위치', segS('ticker.pos', [['top', '화면 위'], ['bottom', '화면 아래']]))}
+        ${F('글자 크기', C.slider('ticker.size', 24, 110, 2, 'rel46'))}
+        ${F('글자색', C.color('ticker.color', ['#ffffff', '#111111', '#ffd54a']))}
+        ${F('띠 색', `<div class="row">${C.color('ticker.bg', ['#16325c', '#000000', '#b42318', '#f2b705', '#1d7a46'])}${C.slider('ticker.bgOpacity', 0, 100, 5, 'pct')}</div>`)}
+      `, 'ticker.show')}
+      ${section('logo', 'badge', '로고', '학교·기관 로고', `
+        ${F('로고 이미지', `<div class="logo-box"><div class="logo-prev">${logoUrl ? `<img src="${logoUrl}" alt="로고">` : '<span class="muted small-text">없음</span>'}</div><button class="btn" data-pick="logo">${ic('upload')} ${logoUrl ? '다른 이미지로 바꾸기' : '이미지 올리기'}</button></div>`, '배경이 투명한 PNG가 가장 깔끔해요.')}
+        ${F('위치', C.pos('logo.pos'))}
+        ${F('크기', C.slider('logo.size', 60, 900, 10, 'pxw'))}
+        ${F('진하기', C.slider('logo.opacity', 20, 100, 5, 'pct'))}
+      `, 'logo.show')}
+      ${section('sleep', 'moon', '꺼짐 시간', '밤·주말에 화면 쉬기', `
+        ${F('켜 두는 요일', `<div class="row">${daysHtml('data-sleepdays', st.sleep.days, false)}</div>`, '고르지 않은 요일은 하루 종일 꺼짐 화면이에요.')}
+        ${F('켜 두는 시간', `<div class="row">${C.time('sleep.on')} ~ ${C.time('sleep.off')}</div>`)}
+        ${F('꺼진 동안 화면', segS('sleep.mode', [['black', '검은 화면'], ['image', '사진 한 장']]))}
+        ${st.sleep.mode === 'black' ? F('', C.check('sleep.clock', '흐린 시계 보이기 (자리를 조금씩 옮겨 화면 자국 방지)')) : F('사진', `<div class="logo-box"><div class="logo-prev">${sleepUrl ? `<img src="${sleepUrl}" alt="">` : '<span class="muted small-text">없음</span>'}</div><button class="btn" data-pick="sleep">${ic('upload')} 사진 고르기</button></div>`)}
+        <p class="note">TV 전원 자체를 끄는 기능은 아니에요. 화면만 쉬게 해요. 전기를 아끼려면 TV의 ‘꺼짐 예약’도 함께 맞춰 두세요. 오른쪽 위 ‘꺼짐 화면 보기’로 미리 볼 수 있어요.</p>
+      `, 'sleep.enabled')}
+      ${section('frame', 'frame', '화면 여백', '', `
+        ${F('가장자리 여백', C.slider('margin', 0, 8, 0.5, 'pct'), 'TV가 화면 가장자리를 잘라 시계·로고가 잘리면 늘려 주세요.')}
+        ${F('바탕색', C.color('bgColor', ['#000000', '#ffffff', '#16325c']))}
+      `)}`;
+    bindLook(p);
+  }
+
+  function bindLook(p) {
+    if (p.dataset.bound) return;
+    p.dataset.bound = '1';
+    p.addEventListener('input', (e) => {
+      const t = e.target, path = t.dataset.path;
+      if (!path) return;
+      const st = cur().settings;
+      let v = t.dataset.type === 'num' ? Number(t.value) : t.dataset.type === 'bool' ? t.checked : t.value;
+      set(st, path, v);
+      const vl = p.querySelector(`[data-val="${path}"]`);
+      if (vl) vl.textContent = fmtVal(v, t.dataset.fmt);
+      changed({ render: t.dataset.type === 'bool' });
+    });
+    p.addEventListener('change', (e) => {
+      if (e.target.matches('[data-city]')) {
+        const c = S.CITIES.find((x) => x[0] === e.target.value);
+        Object.assign(cur().settings.weather, { place: c[0], lat: c[1], lon: c[2] });
+        changed();
+      }
+    });
+    p.addEventListener('click', async (e) => {
+      const st = cur().settings;
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.seg) { set(st, b.dataset.seg, JSON.parse(b.dataset.v)); changed({ render: true }); }
+      else if (b.dataset.pos) { set(st, b.dataset.pos, b.dataset.v); changed({ render: true }); }
+      else if (b.dataset.swatch) { set(st, b.dataset.swatch, b.dataset.c); changed({ render: true }); }
+      else if (b.dataset.day !== undefined && b.closest('[data-sleepdays]')) {
+        const d = Number(b.dataset.day), s2 = new Set(st.sleep.days);
+        s2.has(d) ? s2.delete(d) : s2.add(d);
+        st.sleep.days = [...s2].sort();
+        changed({ render: true });
+      } else if (b.dataset.reset) {
+        const k = b.dataset.reset;
+        const D = S.DEFAULTS;
+        if (k === 'slide') ['interval', 'transition', 'transitionSec', 'shuffle', 'fit', 'fitBg'].forEach((x) => (st[x] = clone(D[x])));
+        else if (k === 'frame') { st.margin = D.margin; st.bgColor = D.bgColor; }
+        else {
+          const prev = st[k];
+          st[k] = clone(D[k]);
+          if ('show' in D[k]) st[k].show = prev.show;
+          if ('enabled' in D[k]) st[k].enabled = prev.enabled;
+          if (k === 'logo') Object.assign(st.logo, { key: prev.key, w: prev.w, h: prev.h });
+          if (k === 'sleep') st.sleep.imageKey = prev.imageKey;
+          if (k === 'ticker') st.ticker.text = prev.text;
+        }
+        changed({ render: true });
+        toast('이 부분을 처음 값으로 되돌렸어요.');
+      } else if (b.dataset.pick) pickImage(b.dataset.pick);
+    });
+  }
+
+  function pickImage(kind) {
+    const inp = $('#imgPick');
+    inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = '';
+      if (!f) return;
+      toast('올리는 중…', null, 60000);
+      try {
+        const p = await prepare(f);
+        if (p.kind !== 'image') throw new Error('사진만 고를 수 있어요.');
+        const key = await putFile(p.main, f.name, p.main.type || f.type);
+        const st = cur().settings;
+        if (kind === 'logo') Object.assign(st.logo, { key, w: p.w, h: p.h, show: true });
+        else Object.assign(st.sleep, { imageKey: key });
+        changed({ render: true });
+        toast('올렸어요.');
+      } catch (e) { toast(e.message, null, 8000); }
+    };
+    inp.click();
+  }
+
+  /* ================= TV 연결 탭 ================= */
+  let devTimer = null;
+  function tvUrl(ch) { return `${location.origin}/tv?c=${ch.code}`; }
+  function renderTv(p) {
+    const ch = cur();
+    const url = tvUrl(ch);
+    let qrSvg = '';
+    try { const q = qrcode(0, 'M'); q.addData(url); q.make(); qrSvg = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch {}
+    p.innerHTML = `
+      <div class="card">
+        <div class="card-head"><h2>${ic('tv')} ‘${esc(ch.name)}’ 화면을 TV에 띄우기</h2></div>
+        <div class="tv-grid">
+          <div>
+            <div class="muted small-text">화면 코드</div>
+            <div class="code-big">${ch.code}</div>
+            <div class="url-box"><code id="tvUrl">${esc(url)}</code><button class="btn small" id="copyUrl">${ic('copy')} 주소 복사</button><a class="btn small" href="${esc(url)}" target="_blank" rel="noopener">${ic('eye')} 새 창에서 열기</a></div>
+          </div>
+          <div class="qr" title="휴대폰·태블릿으로 찍으면 바로 열려요">${qrSvg}</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>${ic('check')} 연결 방법</h2></div>
+        <ol class="steps">
+          <li>TV(또는 TV에 연결한 PC·미니PC·스틱)에서 <b>크롬이나 웨일</b>을 열고 위 주소를 넣어요. <span class="muted">주소 대신 <b>${esc(location.host)}/tv</b>만 열고 코드 <b>${ch.code}</b>를 넣어도 돼요.</span></li>
+          <li>화면을 <b>한 번 누르거나 클릭</b>하면 전체 화면이 돼요(영상 소리도 이때 켜져요).</li>
+          <li>그다음부터는 사진·영상을 이 관리 화면에서 바꾸기만 하면 TV에 <b>30초 안에</b> 저절로 반영돼요.</li>
+          <li>인터넷이 잠깐 끊겨도 받아 둔 사진·영상으로 계속 재생해요.</li>
+        </ol>
+        <details style="margin-top:14px"><summary><b>PC를 켜면 사이니지가 저절로 전체 화면으로 뜨게 하기 (윈도우)</b></summary>
+          <ol class="steps" style="margin-top:10px">
+            <li>바탕화면에서 마우스 오른쪽 → 새로 만들기 → <b>바로 가기</b></li>
+            <li>항목 위치에 아래 글을 그대로 붙여 넣고, 이름은 ‘사이니지’로 저장해요.</li>
+          </ol>
+          <pre class="cmd" id="kiosk">"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk --autoplay-policy=no-user-gesture-required --noerrdialogs --disable-session-crashed-bubble "${esc(url)}"</pre>
+          <div class="row"><button class="btn small" id="copyKiosk">${ic('copy')} 복사</button></div>
+          <ol class="steps" start="3" style="margin-top:10px">
+            <li><b>윈도우키 + R</b> → <code>shell:startup</code> 입력 → 열린 폴더에 만든 바로 가기를 옮겨요.</li>
+            <li>이제 PC를 켜면 저절로 전체 화면·소리 켜짐으로 재생돼요. 끝낼 때는 <b>Alt + F4</b>.</li>
+          </ol>
+          <p class="note">크롬이 다른 폴더에 깔린 경우 경로가 다를 수 있어요. 웨일은 <code>C:\\Program Files\\Naver\\Naver Whale\\Application\\whale.exe</code>를 써요.</p>
+        </details>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>${ic('tv')} 연결된 TV <span class="sub">5분마다 신호를 보내요</span></h2><button class="btn small" id="refreshDev">새로고침</button></div>
+        <div id="devices" class="devices"><span class="muted">불러오는 중…</span></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>${ic('warn')} 화면 코드 바꾸기</h2></div>
+        <p class="muted small-text" style="margin:0 0 10px">코드가 밖으로 알려졌을 때만 쓰세요. 바꾸면 지금 연결된 TV는 모두 새 코드를 다시 넣어야 해요.</p>
+        <button class="btn danger" id="newCode">새 코드 만들기</button>
+      </div>`;
+    $('#copyUrl').onclick = () => copy(url, '주소를 복사했어요.');
+    $('#copyKiosk').onclick = () => copy($('#kiosk').textContent, '복사했어요.');
+    $('#refreshDev').onclick = loadDevices;
+    $('#newCode').onclick = async () => {
+      if (!(await ask({ title: '화면 코드를 바꿀까요?', text: `‘${esc(ch.name)}’에 연결된 TV는 모두 <b>코드를 찾을 수 없음</b>으로 바뀌고, 새 코드를 다시 넣어야 해요.`, ok: '새 코드 만들기', danger: true }))) return;
+      ch.code = newCode();
+      changed({ render: true, header: true });
+    };
+    loadDevices();
+    clearInterval(devTimer);
+    devTimer = setInterval(() => { if (tab === 'tv') loadDevices(); else clearInterval(devTimer); }, 60000);
+  }
+  function copy(text, msg) {
+    navigator.clipboard?.writeText(text).then(() => toast(msg), () => toast('복사하지 못했어요. 글자를 직접 선택해서 복사해 주세요.'));
+  }
+  function ago(iso) {
+    const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (m < 1) return '방금';
+    if (m < 60) return `${m}분 전`;
+    if (m < 60 * 24) return `${Math.floor(m / 60)}시간 전`;
+    return `${Math.floor(m / 1440)}일 전`;
+  }
+  function uaName(ua) {
+    if (/Whale/.test(ua)) return '웨일'; if (/Edg\//.test(ua)) return '엣지'; if (/SamsungBrowser/.test(ua)) return '삼성 인터넷';
+    if (/Tizen|Web0S|webOS/.test(ua)) return 'TV 브라우저'; if (/Chrome/.test(ua)) return '크롬'; if (/Safari/.test(ua)) return '사파리'; if (/Firefox/.test(ua)) return '파이어폭스'; return '브라우저';
+  }
+  async function loadDevices() {
+    const box = $('#devices');
+    if (!box) return;
+    try {
+      const r = await api('/api/status');
+      const ch = cur();
+      const list = r.devices.filter((d) => d.code === ch.code).sort((a, b) => b.at.localeCompare(a.at));
+      if (!list.length) { box.innerHTML = '<div class="empty" style="padding:20px"><b>아직 연결된 TV가 없어요</b>위 주소를 TV에서 열면 몇 분 안에 여기에 나타나요.</div>'; return; }
+      box.innerHTML = list.map((d) => {
+        const fresh = Date.now() - new Date(d.at).getTime() < 11 * 60000;
+        const stt = fresh ? (d.sleeping ? '꺼짐 시간(쉬는 중)' : '재생 중') : '연결 끊김';
+        return `<div class="device"><span class="dot ${fresh ? (d.sleeping ? 'sleep' : 'on') : ''}" title="${stt}"></span>
+          <div><b>${stt}</b> <span class="muted small-text">· 마지막 신호 ${ago(d.at)}</span><div class="muted small-text">${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app && d.app !== S.APP_VERSION ? ` · 이전 버전 v${esc(d.app)}` : ''}</div></div>
+          ${fresh ? '' : `<button class="btn small ghost" data-forget="${esc(d.deviceId)}">목록에서 빼기</button>`}</div>`;
+      }).join('');
+      $$('[data-forget]', box).forEach((b) => (b.onclick = async () => { await api(`/api/status?code=${ch.code}&device=${b.dataset.forget}`, { method: 'DELETE' }); loadDevices(); }));
+    } catch (e) { if (e.message !== 'AUTH') box.innerHTML = `<span class="muted">불러오지 못했어요: ${esc(e.message)}</span>`; }
+  }
+
+  /* ================= 관리 탭 ================= */
+  async function addChannel() {
+    const name = await ask({ title: '새 화면 추가', text: 'TV마다 다른 내용을 보여 줄 때 화면을 하나씩 만들어요. 이름을 정해 주세요. (예: 1층 현관, 늘봄교실)', ok: '만들기', input: '' });
+    if (!name) return;
+    const ch = { id: uid(), code: newCode(), name, settings: clone(cur().settings), slides: [] };
+    state.channels.push(ch);
+    curId = ch.id; localStorage.setItem('sg-cur', curId);
+    changed({ header: true });
+    setTab('slides');
+    pushPreview(true);
+    toast(`‘${name}’ 화면을 만들었어요. 꾸미기 설정은 앞 화면 것을 그대로 가져왔어요.`);
+  }
+  function renderManage(p) {
+    const ch = cur();
+    p.innerHTML = `
+      <div class="card">
+        <div class="card-head"><h2>${ic('tv')} 화면 목록 <span class="sub">TV마다 다른 내용을 보여 줄 때</span></h2><button class="btn primary small" id="addCh">${ic('plus')} 새 화면</button></div>
+        <div class="ch-list">${state.channels.map((c) => `
+          <div class="ch-item ${c.id === ch.id ? 'cur' : ''}" data-ch="${c.id}">
+            <input class="inp" value="${esc(c.name)}" data-chname aria-label="화면 이름" maxlength="30">
+            <span class="code muted small-text">코드 ${c.code} · 슬라이드 ${c.slides.length}개</span>
+            <div class="row" style="gap:4px">
+              ${c.id === ch.id ? '<span class="chip playing">고치는 중</span>' : `<button class="btn small" data-chgo>고르기</button>`}
+              <button class="icon-btn" data-chdup title="복제">${ic('copy')}</button>
+              ${state.channels.length > 1 ? `<button class="icon-btn" data-chdel title="지우기">${ic('trash')}</button>` : ''}
+            </div>
+          </div>`).join('')}</div>
+        ${state.channels.length > 1 ? `<div class="field" style="margin-top:16px"><span class="lbl">꾸미기 설정 가져오기</span><div class="row"><select class="inp" id="copyFrom">${state.channels.filter((c) => c.id !== ch.id).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><button class="btn small" id="copySettings">‘${esc(ch.name)}’에 똑같이 적용</button></div></div>` : ''}
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>${ic('box')} 저장 공간 <span class="sub">무료 10GB</span></h2></div>
+        <div id="storage" class="muted">계산하는 중…</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>${ic('history')} 이전으로 되돌리기 <span class="sub">날짜별로 14일치 보관</span></h2></div>
+        <div id="backups" class="list-plain"><span class="muted">불러오는 중…</span></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>${ic('warn')} 비밀번호</h2></div>
+        <p class="small-text muted" style="margin:0">비밀번호는 Cloudflare 설정의 <b>ADMIN_PASSWORD</b> 값이에요. 바꾸면 모든 PC에서 다시 로그인해야 해요. (설치 안내서 4단계)</p>
+      </div>`;
+    $('#addCh').onclick = addChannel;
+    $$('[data-chname]', p).forEach((inp) => inp.addEventListener('change', () => {
+      const c = state.channels.find((x) => x.id === inp.closest('[data-ch]').dataset.ch);
+      c.name = inp.value.trim() || c.name;
+      changed({ header: true });
+    }));
+    p.querySelectorAll('[data-chgo]').forEach((b) => (b.onclick = () => { curId = b.closest('[data-ch]').dataset.ch; localStorage.setItem('sg-cur', curId); renderHeader(); renderPanel(); pushPreview(true); }));
+    p.querySelectorAll('[data-chdup]').forEach((b) => (b.onclick = () => {
+      const c = state.channels.find((x) => x.id === b.closest('[data-ch]').dataset.ch);
+      const n = { ...clone(c), id: uid(), code: newCode(), name: c.name + ' 복사본' };
+      n.slides.forEach((s) => (s.id = uid()));
+      state.channels.push(n);
+      changed({ render: true, header: true });
+      toast(`‘${n.name}’을 만들었어요. 새 코드 ${n.code}`);
+    }));
+    p.querySelectorAll('[data-chdel]').forEach((b) => (b.onclick = async () => {
+      const c = state.channels.find((x) => x.id === b.closest('[data-ch]').dataset.ch);
+      if (!(await ask({ title: `‘${c.name}’ 화면을 지울까요?`, text: `슬라이드 ${c.slides.length}개도 함께 빠지고, 코드 <b>${c.code}</b>로 연결된 TV는 재생을 멈춰요. 하루 안이라면 아래 ‘이전으로 되돌리기’로 살릴 수 있어요.`, ok: '지우기', danger: true }))) return;
+      state.channels = state.channels.filter((x) => x.id !== c.id);
+      if (curId === c.id) curId = state.channels[0].id;
+      changed({ render: true, header: true });
+      pushPreview(true);
+    }));
+    const cs = $('#copySettings');
+    if (cs) cs.onclick = async () => {
+      const from = state.channels.find((x) => x.id === $('#copyFrom').value);
+      if (!(await ask({ title: '꾸미기 설정을 가져올까요?', text: `‘${esc(from.name)}’의 시계·문구·로고·꺼짐 시간 등 모든 꾸미기 설정이 ‘${esc(ch.name)}’에 똑같이 들어가요. 슬라이드는 그대로예요.`, ok: '가져오기' }))) return;
+      ch.settings = clone(from.settings);
+      changed({ render: true });
+      toast('가져왔어요.');
+    };
+    loadStorage();
+    loadBackups();
+  }
+  async function loadStorage() {
+    const box = $('#storage');
+    try {
+      const r = await api('/api/storage');
+      const pct = Math.min(100, (r.total / 10e9) * 100);
+      const un = r.unused.reduce((a, x) => a + x.size, 0);
+      box.className = '';
+      box.innerHTML = `<div><b>${fmtSize(r.total)}</b> 사용 중 <span class="muted">(파일 ${r.count}개)</span></div>
+        <div class="meter"><i style="width:${Math.max(1, pct)}%"></i></div>
+        ${r.unused.length ? `<div class="row" style="justify-content:space-between"><span class="small-text">어느 화면에서도 쓰지 않는 파일 <b>${r.unused.length}개 (${fmtSize(un)})</b></span><button class="btn small" id="cleanup">정리하기</button></div>
+          <p class="note">지운 슬라이드의 파일이에요. 정리하면 ‘되돌리기’로 그 슬라이드를 살려도 사진이 안 나와요.</p>` : '<p class="note">정리할 파일이 없어요.</p>'}`;
+      const c = $('#cleanup');
+      if (c) c.onclick = async () => {
+        if (!(await ask({ title: '쓰지 않는 파일을 지울까요?', text: `${r.unused.length}개 파일(${fmtSize(un)})을 영구히 지워요. 방금(1시간 안) 올린 파일은 지우지 않아요.`, ok: '정리하기', danger: true }))) return;
+        const x = await api('/api/storage/cleanup', { method: 'POST' });
+        toast(`${x.removed}개 파일(${fmtSize(x.freed)})을 정리했어요.`);
+        loadStorage();
+      };
+    } catch (e) { if (e.message !== 'AUTH') box.textContent = '불러오지 못했어요: ' + e.message; }
+  }
+  async function loadBackups() {
+    const box = $('#backups');
+    try {
+      const r = await api('/api/backups');
+      if (!r.backups.length) { box.innerHTML = '<span class="muted small-text">아직 백업이 없어요. 저장할 때마다 그날 마지막 내용이 남아요.</span>'; return; }
+      const today = S.ymd(new Date());
+      box.innerHTML = r.backups.map((b) => `<div><span>${b.date}${b.date === today ? ' <span class="muted small-text">(오늘 마지막 저장)</span>' : ''}</span><button class="btn small" data-restore="${b.date}">이때로 되돌리기</button></div>`).join('');
+      $$('[data-restore]', box).forEach((b) => (b.onclick = async () => {
+        const d = b.dataset.restore;
+        const x = await api('/api/backups/' + d);
+        const n = x.state.channels.reduce((a, c) => a + (c.slides || []).length, 0);
+        if (!(await ask({ title: `${d} 상태로 되돌릴까요?`, text: `그때의 화면 ${x.state.channels.length}개, 슬라이드 ${n}개로 모두 바뀌어요. 지금 상태는 오늘 날짜 백업으로 남아 있어요. ‘쓰지 않는 파일 정리’를 했다면 일부 사진이 안 나올 수 있어요.`, ok: '되돌리기', danger: true }))) return;
+        state = x.state; normalize();
+        changed({ header: true });
+        renderAll();
+        toast(`${d} 상태로 되돌렸어요.`);
+      }));
+    } catch (e) { if (e.message !== 'AUTH') box.textContent = '불러오지 못했어요: ' + e.message; }
+  }
+
+  /* ================= 시작 ================= */
+  if (token) start(); else showLogin();
+})();

@@ -1,0 +1,10 @@
+{
+  "name": "사이니지 화면",
+  "short_name": "사이니지",
+  "start_url": "/tv",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

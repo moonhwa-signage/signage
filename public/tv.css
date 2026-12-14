@@ -1,0 +1,86 @@
+@font-face { font-family: 'Pretendard'; src: url('/fonts/PretendardVariable.woff2') format('woff2-variations'); font-weight: 100 900; font-display: swap; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+body.idle { cursor: none; }
+
+#viewport { position: fixed; inset: 0; overflow: hidden; background: #000; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: var(--bg, #000); }
+
+/* 슬라이드 두 겹(바뀔 때 겹쳐서 전환) */
+#layers, .layer { position: absolute; inset: 0; }
+.layer { opacity: 0; transition: opacity var(--t, 1s) ease, transform var(--t, 1s) ease; will-change: opacity, transform; }
+.layer.top { z-index: 2; }
+.layer.show { opacity: 1; transform: none; }
+.tr-fade .layer.enter { opacity: 0; }
+.tr-slide .layer.enter { opacity: 1; transform: translateX(100%); }
+.tr-slide .layer.leave { opacity: 1; transform: translateX(-100%); }
+.tr-zoom .layer.enter { opacity: 0; transform: scale(1.06); }
+.tr-none .layer { transition: none !important; }
+
+.media { position: absolute; inset: 0; width: 100%; height: 100%; }
+.media.fit-contain { object-fit: contain; }
+.media.fit-cover { object-fit: cover; }
+.blurbg { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(40px) brightness(.55); }
+
+#empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 3; }
+.empty-msg { font-size: 44px; font-weight: 600; color: rgba(255,255,255,.55); text-align: center; }
+.empty-msg small { display: block; margin-top: 14px; font-size: 28px; font-weight: 400; }
+
+/* 9칸 자리 */
+#corners { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.corner { position: absolute; display: flex; flex-direction: column; gap: 18px; }
+.corner[data-pos^="t"] { top: var(--my); }
+.corner[data-pos^="b"] { bottom: var(--my); flex-direction: column-reverse; }
+.corner[data-pos^="m"] { top: 50%; transform: translateY(-50%); }
+.corner[data-pos$="l"] { left: var(--mx); align-items: flex-start; }
+.corner[data-pos$="r"] { right: var(--mx); align-items: flex-end; }
+.corner[data-pos$="c"] { left: 50%; transform: translateX(-50%); align-items: center; }
+.corner[data-pos="mc"] { transform: translate(-50%, -50%); }
+.corner[data-pos^="t"].under-ticker { top: calc(var(--my) + var(--tk)); }
+.corner[data-pos^="b"].over-ticker { bottom: calc(var(--my) + var(--tk)); }
+
+.widget { border-radius: .28em; padding: .18em .42em; line-height: 1.1; text-shadow: 0 2px 8px rgba(0,0,0,.45); }
+.widget.boxed { text-shadow: none; }
+.clock { text-align: center; font-variant-numeric: tabular-nums; }
+.clock .time { font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.clock .ampm { font-size: .42em; font-weight: 600; margin-right: .25em; vertical-align: .55em; }
+.clock .date { font-size: .4em; font-weight: 500; margin-top: .2em; opacity: .92; white-space: nowrap; }
+.weather { display: flex; align-items: center; gap: .3em; white-space: nowrap; }
+.weather svg { width: 1.35em; height: 1.35em; flex: none; }
+.weather .w-temp { font-weight: 700; font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.weather .w-sub { font-size: .55em; line-height: 1.3; opacity: .92; }
+.logo { display: block; height: auto; }
+
+/* 한 줄 문구(자막 띠) */
+#ticker { position: absolute; left: 0; right: 0; z-index: 6; overflow: hidden; display: flex; align-items: center; }
+#ticker.pos-top { top: 0; }
+#ticker.pos-bottom { bottom: 0; }
+.ticker-in { white-space: nowrap; font-weight: 600; width: 100%; padding: 0 var(--mx); }
+#ticker.fixed .ticker-in { overflow: hidden; text-overflow: ellipsis; transition: opacity .5s; }
+#ticker.scroll .ticker-in { width: auto; padding: 0; will-change: transform; }
+#ticker .sep { opacity: .55; margin: 0 .9em; }
+
+/* 꺼짐 화면 */
+#sleep { position: absolute; inset: 0; z-index: 20; background: #000; }
+#sleepImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+#sleepClock { position: absolute; font-size: 80px; font-weight: 600; color: rgba(255,255,255,.35); transition: left 2s, top 2s; font-variant-numeric: tabular-nums; }
+
+/* 안내(화면 밖 실제 크기) */
+#hint { position: fixed; left: 50%; top: 24px; transform: translateX(-50%); z-index: 50; background: rgba(20,20,20,.85); color: #fff; padding: 12px 20px; border-radius: 999px; font-size: 16px; max-width: 92vw; text-align: center; transition: opacity .6s; }
+#hint.fade { opacity: 0; }
+#tap-zone { position: fixed; left: 0; top: 0; width: 90px; height: 90px; z-index: 60; }
+
+/* 처음 연결 화면 */
+#setup { position: fixed; inset: 0; z-index: 100; background: #0f1b2d; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.setup-box { max-width: 640px; width: 100%; text-align: center; }
+.setup-box h1 { font-size: clamp(28px, 4vw, 44px); margin: 0 0 12px; }
+.setup-box p { font-size: clamp(16px, 2vw, 22px); color: #c9d4e5; line-height: 1.6; margin: 0 0 24px; }
+#setupForm { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+#codeInput { font: inherit; font-size: clamp(28px, 5vw, 48px); letter-spacing: .25em; text-transform: uppercase; text-align: center; width: min(100%, 360px); padding: 12px 16px; border-radius: 14px; border: 3px solid #5b7db3; background: #fff; color: #0f1b2d; }
+#codeInput:focus { outline: 4px solid #ffd54a; outline-offset: 2px; }
+#setupForm button { font: inherit; font-size: clamp(20px, 3vw, 30px); font-weight: 700; padding: 12px 32px; border-radius: 14px; border: 0; background: #ffd54a; color: #1a1a1a; cursor: pointer; }
+#setupForm button:focus { outline: 4px solid #fff; outline-offset: 2px; }
+.setup-err { color: #ff9b9b !important; min-height: 1.6em; margin: 16px 0 0 !important; }
+.setup-sub { font-size: 15px !important; color: #8fa3c0 !important; margin-top: 8px !important; }

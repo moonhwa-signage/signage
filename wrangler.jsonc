@@ -1,0 +1,16 @@
+{
+  // 사이니지 웹앱 — Cloudflare Workers 설정
+  "name": "signage",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-11-01",
+  "assets": {
+    "directory": "public",
+    "run_worker_first": ["/api/*", "/media/*"]
+  },
+  // 사진·영상을 저장하는 R2 저장소 (이름을 바꿨다면 bucket_name도 같이 바꿔 주세요)
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "signage-media" }
+  ],
+  // 대시보드에서 넣은 ADMIN_PASSWORD가 배포 때 지워지지 않게 유지
+  "keep_vars": true
+}

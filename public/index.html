@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>사이니지 관리</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/admin.css?v=1.0.0">
+</head>
+<body>
+
+<!-- 로그인 -->
+<section id="login" class="login" hidden>
+  <form id="loginForm" class="login-box">
+    <div class="login-logo"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M8 20.5h8M12 16.5v4"/></svg></div>
+    <h1>사이니지 관리</h1>
+    <p>관리자 비밀번호를 넣어 주세요.</p>
+    <label class="sr" for="pw">비밀번호</label>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+    <button class="btn primary big" type="submit">들어가기</button>
+    <p id="loginErr" class="form-err" role="alert"></p>
+  </form>
+</section>
+
+<!-- 관리자 화면 -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M8 20.5h8M12 16.5v4"/></svg><span>사이니지 관리</span></div>
+    <div class="ch-pick">
+      <label for="chSelect">지금 고치는 화면</label>
+      <select id="chSelect"></select>
+    </div>
+    <div class="top-right">
+      <span id="saveState" class="save-state" aria-live="polite"></span>
+      <button id="logoutBtn" class="btn ghost small">로그아웃</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="slides" aria-selected="true">슬라이드</button>
+    <button role="tab" data-tab="look">화면 꾸미기</button>
+    <button role="tab" data-tab="tv">TV 연결</button>
+    <button role="tab" data-tab="manage">관리</button>
+  </nav>
+
+  <main class="layout">
+    <div class="content">
+      <section data-panel="slides"></section>
+      <section data-panel="look" hidden></section>
+      <section data-panel="tv" hidden></section>
+      <section data-panel="manage" hidden></section>
+    </div>
+    <aside class="preview-col">
+      <div class="preview-card">
+        <div class="preview-head">
+          <b>미리보기</b>
+          <label class="chk small"><input type="checkbox" id="sleepPreview"> 꺼짐 화면 보기</label>
+        </div>
+        <div class="preview-frame"><iframe id="preview" title="TV 화면 미리보기" src="/tv?preview=1"></iframe></div>
+        <p class="preview-note">바꾼 내용은 자동 저장되고, TV에는 <b>30초 안에</b> 반영돼요.</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="foot"><span id="credit"></span><span>v<span id="ver"></span></span></footer>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<input type="file" id="filePick" accept="image/*,video/mp4,video/webm,video/quicktime" multiple hidden>
+<input type="file" id="imgPick" accept="image/*" hidden>
+
+<script src="/vendor/qrcode.js"></script>
+<script src="/shared.js?v=1.0.0"></script>
+<script src="/admin.js?v=1.0.0"></script>
+</body>
+</html>
