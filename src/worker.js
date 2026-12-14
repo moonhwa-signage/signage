@@ -1,11 +1,20 @@
-// 사이니지 서버 (Cloudflare Workers + R2)
-// - 관리자 API: 로그인, 상태 읽기/저장(충돌 방지·날짜별 백업), 분할 업로드, 파일 정리
+// 사이니지 서버 (Cloudflare Workers + KV) — 결제 수단 없이 쓰는 무료 플랜용
+// - 관리자 API: 로그인, 상태 읽기/저장(충돌 방지·날짜별 백업), 조각 업로드, 파일 정리
 // - TV API: 재생 목록, 접속 기록, 날씨
-// - /media/<key>: 사진·영상 제공 (영상 건너뛰기용 Range 지원)
+// - /media/<key>: 사진·영상 제공 (20MB 조각을 이어서 보냄, 영상 건너뛰기용 Range 지원)
+//
+// KV 무료 한도: 저장 1GB, 읽기 하루 10만, 쓰기·삭제·목록 각각 하루 1,000 → 쓰기를 아끼도록 설계
+// KV 키
+//   state                      전체 설정(JSON, rev 번호로 충돌 확인)
+//   backup:YYYY-MM-DD          날짜별 백업(1시간에 한 번까지만 씀, 16일 뒤 저절로 지워짐)
+//   status:<코드>:<기기>        TV 접속 기록(값은 비우고 메타데이터에 담음, 30일 뒤 저절로 지워짐)
+//   meta:<파일키>              파일 정보(크기·종류·조각 수)
+//   chunk:<파일키>:<n>         파일 조각(최대 20MB)
 
-const APP_VERSION = '1.0.0';
-const STATE_KEY = 'state.json';
-const BACKUP_KEEP = 14; // 날짜별 백업 보관 개수
+const APP_VERSION = '1.1.0';
+const CHUNK_MAX = 25 * 1024 * 1024 - 1024; // KV 값 최대 25MiB
+const BACKUP_DAYS = 16;
+const BACKUP_EVERY_MS = 60 * 60 * 1000;
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -33,10 +42,7 @@ async function checkToken(env, req) {
   const [payload, sig] = t.split('.');
   if (!payload || !sig) return false;
   const good = b64url(await crypto.subtle.sign('HMAC', await hmacKey(env.ADMIN_PASSWORD), enc.encode(payload)));
-  if (good.length !== sig.length) return false;
-  let diff = 0;
-  for (let i = 0; i < good.length; i++) diff |= good.charCodeAt(i) ^ sig.charCodeAt(i);
-  if (diff) return false;
+  if (!sameText(good, sig)) return false;
   try {
     const p = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
     return p.exp > Date.now();
@@ -49,65 +55,95 @@ function sameText(a, b) {
   return diff === 0;
 }
 
-/* ---------- 상태(state.json) ---------- */
-function defaultState() {
-  return {
-    version: 1,
-    updatedAt: new Date().toISOString(),
-    channels: [{ id: 'ch1', code: randomCode(), name: '기본 화면', settings: {}, slides: [] }],
-  };
-}
+/* ---------- 상태 ---------- */
 function randomCode(len = 6) {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const r = crypto.getRandomValues(new Uint8Array(len));
   return Array.from(r, (n) => abc[n % abc.length]).join('');
 }
+function defaultState() {
+  return { rev: 0, updatedAt: new Date().toISOString(), channels: [{ id: 'ch1', code: randomCode(), name: '기본 화면', settings: {}, slides: [] }] };
+}
 async function readState(env) {
-  const obj = await env.BUCKET.get(STATE_KEY);
-  if (!obj) return { state: defaultState(), etag: null };
-  return { state: await obj.json(), etag: obj.etag };
+  const s = await env.KV.get('state', { type: 'json', cacheTtl: 30 });
+  return s || defaultState();
 }
 function referencedKeys(state) {
   const keys = new Set();
   for (const ch of state.channels || []) {
-    for (const s of ch.slides || []) {
-      if (s.key) keys.add(s.key);
-      if (s.thumbKey) keys.add(s.thumbKey);
-    }
+    for (const s of ch.slides || []) { if (s.key) keys.add(s.key); if (s.thumbKey) keys.add(s.thumbKey); }
     const st = ch.settings || {};
     if (st.logo?.key) keys.add(st.logo.key);
     if (st.sleep?.imageKey) keys.add(st.sleep.imageKey);
   }
   return keys;
 }
-function kstDate(d = new Date()) {
-  return new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+const kstDate = (d = new Date()) => new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+const validKey = (k) => typeof k === 'string' && /^media\/[a-z0-9-]+\.[a-z0-9]{2,5}$/.test(k);
+
+async function listAll(env, prefix) {
+  const out = [];
+  let cursor;
+  do {
+    const l = await env.KV.list({ prefix, cursor });
+    out.push(...l.keys);
+    cursor = l.list_complete ? null : l.cursor;
+  } while (cursor);
+  return out;
 }
 
 /* ---------- 미디어 제공 ---------- */
-async function serveMedia(req, env, key) {
+async function serveMedia(req, env, ctx, key) {
+  if (!validKey(key)) return new Response('잘못된 주소', { status: 404 });
+  const meta = await env.KV.get('meta:' + key, { type: 'json', cacheTtl: 86400 });
+  if (!meta) return new Response('파일이 없어요', { status: 404 });
+  const { s: size, t: type, p: parts, c: chunk } = meta;
+  const headers = new Headers({
+    'content-type': type || 'application/octet-stream',
+    'accept-ranges': 'bytes',
+    'cache-control': 'public, max-age=31536000, immutable', // 파일 이름이 매번 새로 만들어져서 바뀌지 않음
+    etag: '"' + key.replace(/\W/g, '') + '"',
+  });
   const range = req.headers.get('range');
-  const obj = await env.BUCKET.get(key, range ? { range: req.headers } : {});
-  if (!obj) return new Response('파일이 없어요', { status: 404 });
-  const headers = new Headers();
-  obj.writeHttpMetadata(headers);
-  headers.set('etag', obj.httpEtag);
-  headers.set('accept-ranges', 'bytes');
-  headers.set('cache-control', 'public, max-age=31536000, immutable'); // 파일 이름이 매번 새로 만들어져서 바뀌지 않음
-  headers.set('access-control-allow-origin', '*');
-  if (range && obj.range) {
-    const { offset = 0, length } = obj.range;
-    const end = offset + (length ?? obj.size - offset) - 1;
-    headers.set('content-range', `bytes ${offset}-${end}/${obj.size}`);
-    headers.set('content-length', String(end - offset + 1));
-    return new Response(obj.body, { status: 206, headers });
+  const m = range && range.match(/^bytes=(\d*)-(\d*)$/);
+  if (m && (m[1] || m[2])) {
+    let start, end;
+    if (m[1] === '') { start = Math.max(0, size - Number(m[2])); end = size - 1; }
+    else { start = Number(m[1]); end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1; }
+    if (start >= size || start > end) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
+    // 한 번에 한 조각 안쪽만 보냄 (브라우저가 나머지를 이어서 요청함)
+    const n = Math.floor(start / chunk) + 1;
+    const off = start - (n - 1) * chunk;
+    end = Math.min(end, n * chunk - 1);
+    const buf = await env.KV.get(`chunk:${key}:${n}`, { type: 'arrayBuffer', cacheTtl: 86400 });
+    if (!buf) return new Response('파일 조각이 없어요', { status: 404 });
+    headers.set('content-range', `bytes ${start}-${end}/${size}`);
+    headers.set('content-length', String(end - start + 1));
+    return new Response(req.method === 'HEAD' ? null : new Uint8Array(buf, off, end - start + 1), { status: 206, headers });
   }
-  headers.set('content-length', String(obj.size));
-  return new Response(obj.body, { status: 200, headers });
+  headers.set('content-length', String(size));
+  if (req.method === 'HEAD') return new Response(null, { headers });
+  if (parts === 1) {
+    const st = await env.KV.get(`chunk:${key}:1`, { type: 'stream', cacheTtl: 86400 });
+    if (!st) return new Response('파일 조각이 없어요', { status: 404 });
+    return new Response(st, { headers });
+  }
+  const { readable, writable } = new TransformStream();
+  ctx.waitUntil((async () => {
+    try {
+      for (let n = 1; n <= parts; n++) {
+        const st = await env.KV.get(`chunk:${key}:${n}`, { type: 'stream', cacheTtl: 86400 });
+        if (!st) throw new Error('missing chunk');
+        await st.pipeTo(writable, { preventClose: true });
+      }
+      await writable.close();
+    } catch (e) { try { await writable.abort(e); } catch {} }
+  })());
+  return new Response(readable, { headers });
 }
 
 /* ---------- 날씨 (Open-Meteo, 키 필요 없음) ---------- */
-async function weather(req, url, ctx) {
+async function weather(url, ctx) {
   const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
   if (!isFinite(lat) || !isFinite(lon)) return err('위치가 잘못됐어요');
   const api =
@@ -115,23 +151,18 @@ async function weather(req, url, ctx) {
     `&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=1`;
   const cache = caches.default;
   const ck = new Request(api);
-  let res = await cache.match(ck);
+  let res = await cache.match(ck).catch(() => null);
   if (!res) {
     let r;
     try { r = await fetch(api); } catch { return err('날씨를 받아오지 못했어요', 502); }
     if (!r.ok) return err('날씨를 받아오지 못했어요', 502);
     const d = await r.json();
-    const out = {
-      temp: d.current?.temperature_2m,
-      code: d.current?.weather_code,
-      isDay: d.current?.is_day,
-      max: d.daily?.temperature_2m_max?.[0],
-      min: d.daily?.temperature_2m_min?.[0],
-      rain: d.daily?.precipitation_probability_max?.[0],
+    res = json({
+      temp: d.current?.temperature_2m, code: d.current?.weather_code, isDay: d.current?.is_day,
+      max: d.daily?.temperature_2m_max?.[0], min: d.daily?.temperature_2m_min?.[0], rain: d.daily?.precipitation_probability_max?.[0],
       at: new Date().toISOString(),
-    };
-    res = json(out, 200, { 'cache-control': 'public, max-age=900' });
-    ctx.waitUntil(cache.put(ck, res.clone()));
+    }, 200, { 'cache-control': 'public, max-age=900' });
+    ctx.waitUntil(cache.put(ck, res.clone()).catch(() => {}));
   }
   return res;
 }
@@ -143,11 +174,11 @@ export default {
     const p = url.pathname;
     const m = req.method;
     try {
-      if (!env.BUCKET) return err('저장소(R2)가 연결되지 않았어요. 설치 안내서 3단계를 확인해 주세요.', 500);
+      if (!env.KV) return err('저장소(KV)가 연결되지 않았어요. 설치 안내서 2단계(KV 만들기·ID 넣기)를 확인해 주세요.', 500);
 
       if (p.startsWith('/media/')) {
         if (m !== 'GET' && m !== 'HEAD') return err('잘못된 요청', 405);
-        return serveMedia(req, env, decodeURIComponent(p.slice('/media/'.length)));
+        return serveMedia(req, env, ctx, decodeURIComponent(p.slice('/media/'.length)));
       }
       if (p === '/api/version') return json({ version: APP_VERSION });
 
@@ -155,7 +186,7 @@ export default {
       let mt = p.match(/^\/api\/play\/([A-Za-z0-9]{4,12})$/);
       if (mt && m === 'GET') {
         const code = mt[1].toUpperCase();
-        const { state } = await readState(env);
+        const state = await readState(env);
         const ch = state.channels.find((c) => c.code === code);
         if (!ch) return err('이 화면 코드를 찾을 수 없어요. 관리자 화면의 [TV 연결]에서 코드를 확인해 주세요.', 404);
         const body = JSON.stringify({ appVersion: APP_VERSION, channel: { id: ch.id, code: ch.code, name: ch.name, settings: ch.settings || {}, slides: ch.slides || [] } });
@@ -169,15 +200,16 @@ export default {
         const b = await req.json().catch(() => ({}));
         const dev = String(b.deviceId || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
         if (!dev) return err('기기 정보가 없어요');
-        const rec = {
-          deviceId: dev, code, at: new Date().toISOString(),
-          screen: String(b.screen || '').slice(0, 20), ua: String(req.headers.get('user-agent') || '').slice(0, 200),
-          app: String(b.app || '').slice(0, 12), slide: String(b.slide || '').slice(0, 80), sleeping: !!b.sleeping,
+        const meta = {
+          d: dev, c: code, at: new Date().toISOString(), sc: String(b.screen || '').slice(0, 20),
+          ua: String(req.headers.get('user-agent') || '').slice(0, 300), v: String(b.app || '').slice(0, 12),
+          sl: String(b.slide || '').slice(0, 60), z: !!b.sleeping,
         };
-        await env.BUCKET.put(`status/${code}/${dev}.json`, JSON.stringify(rec), { httpMetadata: { contentType: 'application/json' } });
+        while (JSON.stringify(meta).length > 1000) meta.ua = meta.ua.slice(0, meta.ua.length - 40);
+        await env.KV.put(`status:${code}:${dev}`, '', { metadata: meta, expirationTtl: 30 * 86400 });
         return json({ ok: true });
       }
-      if (p === '/api/weather' && m === 'GET') return weather(req, url, ctx);
+      if (p === '/api/weather' && m === 'GET') return weather(url, ctx);
 
       /* ---- 로그인 ---- */
       if (p === '/api/login' && m === 'POST') {
@@ -191,114 +223,111 @@ export default {
       }
 
       /* ---- 여기부터 관리자 전용 ---- */
-      if (p.startsWith('/api/')) {
-        if (!(await checkToken(env, req))) return err('다시 로그인해 주세요.', 401, { code: 'AUTH' });
-      }
+      if (p.startsWith('/api/') && !(await checkToken(env, req))) return err('다시 로그인해 주세요.', 401, { code: 'AUTH' });
 
       if (p === '/api/state' && m === 'GET') {
-        const { state, etag } = await readState(env);
-        return json({ state, etag, appVersion: APP_VERSION });
+        const state = await readState(env);
+        return json({ state, rev: state.rev || 0, appVersion: APP_VERSION });
       }
       if (p === '/api/state' && m === 'PUT') {
         const b = await req.json();
         if (!b.state || !Array.isArray(b.state.channels)) return err('저장할 내용이 잘못됐어요');
-        b.state.updatedAt = new Date().toISOString();
-        const opts = { httpMetadata: { contentType: 'application/json' } };
-        const cur = await env.BUCKET.head(STATE_KEY);
-        if (cur && cur.etag !== b.etag) return err('다른 곳(다른 PC나 창)에서 먼저 바뀌었어요.', 409, { code: 'CONFLICT' });
-        if (!cur && b.etag) return err('저장된 내용이 사라졌어요. 새로고침해 주세요.', 409, { code: 'CONFLICT' });
-        const put = cur
-          ? await env.BUCKET.put(STATE_KEY, JSON.stringify(b.state), { ...opts, onlyIf: { etagMatches: cur.etag } })
-          : await env.BUCKET.put(STATE_KEY, JSON.stringify(b.state), opts);
-        if (!put) return err('다른 곳에서 먼저 바뀌었어요.', 409, { code: 'CONFLICT' });
-        // 날짜별 백업 (하루에 하나, 그날 마지막 저장)
-        ctx.waitUntil((async () => {
-          await env.BUCKET.put(`backups/${kstDate()}.json`, JSON.stringify(b.state), opts);
-          const list = await env.BUCKET.list({ prefix: 'backups/' });
-          const old = list.objects.map((o) => o.key).sort().slice(0, -BACKUP_KEEP);
-          if (old.length) await env.BUCKET.delete(old);
-        })());
-        return json({ etag: put.etag, updatedAt: b.state.updatedAt });
+        const cur = await readState(env);
+        const base = Number(b.rev) || 0;
+        // KV는 바뀐 내용이 퍼지는 데 1분쯤 걸려서, '내가 알던 번호보다 큰 번호'가 있을 때만 충돌로 봄
+        if ((cur.rev || 0) > base && !b.force) return err('다른 곳(다른 PC나 창)에서 먼저 바뀌었어요.', 409, { code: 'CONFLICT', rev: cur.rev });
+        const st = b.state;
+        st.rev = Math.max(cur.rev || 0, base) + 1;
+        st.updatedAt = new Date().toISOString();
+        let backup = false;
+        if (!st.backupAt || Date.now() - new Date(st.backupAt).getTime() > BACKUP_EVERY_MS || kstDate(new Date(st.backupAt)) !== kstDate()) {
+          st.backupAt = st.updatedAt;
+          backup = true;
+        }
+        const text = JSON.stringify(st);
+        await env.KV.put('state', text);
+        if (backup) ctx.waitUntil(env.KV.put(`backup:${kstDate()}`, text, { expirationTtl: BACKUP_DAYS * 86400 }));
+        return json({ rev: st.rev, updatedAt: st.updatedAt, backupAt: st.backupAt });
       }
       if (p === '/api/backups' && m === 'GET') {
-        const list = await env.BUCKET.list({ prefix: 'backups/' });
-        return json({ backups: list.objects.map((o) => ({ date: o.key.slice(8, 18), size: o.size })).sort((a, b) => b.date.localeCompare(a.date)) });
+        const keys = await listAll(env, 'backup:');
+        return json({ backups: keys.map((k) => ({ date: k.name.slice(7) })).sort((a, b) => b.date.localeCompare(a.date)) });
       }
       mt = p.match(/^\/api\/backups\/(\d{4}-\d{2}-\d{2})$/);
       if (mt && m === 'GET') {
-        const obj = await env.BUCKET.get(`backups/${mt[1]}.json`);
-        if (!obj) return err('백업이 없어요', 404);
-        return json({ state: await obj.json() });
+        const s = await env.KV.get(`backup:${mt[1]}`, { type: 'json' });
+        if (!s) return err('백업이 없어요', 404);
+        return json({ state: s });
       }
       if (p === '/api/status' && m === 'GET') {
-        const list = await env.BUCKET.list({ prefix: 'status/' });
-        const items = await Promise.all(list.objects.slice(0, 100).map(async (o) => {
-          const x = await env.BUCKET.get(o.key);
-          return x ? x.json() : null;
-        }));
-        return json({ devices: items.filter(Boolean), now: new Date().toISOString() });
+        const keys = await listAll(env, 'status:');
+        const devices = keys.filter((k) => k.metadata).map(({ metadata: x }) => ({ deviceId: x.d, code: x.c, at: x.at, screen: x.sc, ua: x.ua, app: x.v, slide: x.sl, sleeping: x.z }));
+        return json({ devices, now: new Date().toISOString() });
       }
       if (p === '/api/status' && m === 'DELETE') {
-        const key = `status/${url.searchParams.get('code')}/${url.searchParams.get('device')}.json`;
-        await env.BUCKET.delete(key);
+        await env.KV.delete(`status:${url.searchParams.get('code')}:${url.searchParams.get('device')}`);
         return json({ ok: true });
       }
 
-      /* ---- 업로드 (조각으로 나눠 올림: 큰 영상도 가능) ---- */
+      /* ---- 업로드 (20MB 조각으로 나눠 KV에 저장) ---- */
       if (p === '/api/upload/start' && m === 'POST') {
         const b = await req.json();
         const ext = (String(b.name || '').match(/\.([a-zA-Z0-9]{2,5})$/)?.[1] || 'bin').toLowerCase();
         const key = `media/${Date.now().toString(36)}-${randomCode(8).toLowerCase()}.${ext}`;
-        const up = await env.BUCKET.createMultipartUpload(key, { httpMetadata: { contentType: String(b.type || 'application/octet-stream') } });
-        return json({ key, uploadId: up.uploadId });
+        return json({ key, uploadId: randomCode(10) });
       }
       if (p === '/api/upload/part' && m === 'PUT') {
-        const key = url.searchParams.get('key'), uploadId = url.searchParams.get('uploadId');
+        const key = url.searchParams.get('key');
         const n = Number(url.searchParams.get('part'));
-        if (!key?.startsWith('media/') || !uploadId || !(n >= 1)) return err('업로드 정보가 잘못됐어요');
-        const up = env.BUCKET.resumeMultipartUpload(key, uploadId);
-        const part = await up.uploadPart(n, req.body);
-        return json({ partNumber: part.partNumber, etag: part.etag });
+        const len = Number(req.headers.get('content-length') || 0);
+        if (!validKey(key) || !(n >= 1 && n <= 60)) return err('업로드 정보가 잘못됐어요');
+        if (!len || len > CHUNK_MAX) return err('조각 크기가 너무 커요(최대 25MB)', 413);
+        const buf = await req.arrayBuffer();
+        await env.KV.put(`chunk:${key}:${n}`, buf);
+        return json({ partNumber: n, size: buf.byteLength });
       }
       if (p === '/api/upload/complete' && m === 'POST') {
         const b = await req.json();
-        const up = env.BUCKET.resumeMultipartUpload(b.key, b.uploadId);
-        const obj = await up.complete(b.parts);
-        return json({ key: b.key, size: obj.size });
+        if (!validKey(b.key)) return err('업로드 정보가 잘못됐어요');
+        const meta = { s: Number(b.size) || 0, t: String(b.type || 'application/octet-stream').slice(0, 60), p: Number(b.parts) || 1, c: Number(b.chunk) || CHUNK_MAX, u: Date.now() };
+        await env.KV.put('meta:' + b.key, JSON.stringify(meta), { metadata: meta });
+        return json({ key: b.key, size: meta.s });
       }
       if (p === '/api/upload/abort' && m === 'POST') {
         const b = await req.json();
-        try { await env.BUCKET.resumeMultipartUpload(b.key, b.uploadId).abort(); } catch {}
+        if (validKey(b.key)) for (let n = 1; n <= (Number(b.parts) || 0); n++) await env.KV.delete(`chunk:${b.key}:${n}`);
         return json({ ok: true });
       }
 
       /* ---- 저장공간 ---- */
       if (p === '/api/storage' && m === 'GET') {
-        const { state } = await readState(env);
+        const state = await readState(env);
         const used = referencedKeys(state);
-        let cursor, total = 0, count = 0;
+        const metas = await listAll(env, 'meta:');
+        let total = 0;
         const unused = [];
-        do {
-          const l = await env.BUCKET.list({ prefix: 'media/', cursor });
-          for (const o of l.objects) {
-            total += o.size; count++;
-            if (!used.has(o.key)) unused.push({ key: o.key, size: o.size, uploaded: o.uploaded });
-          }
-          cursor = l.truncated ? l.cursor : null;
-        } while (cursor);
-        return json({ total, count, unused });
+        for (const k of metas) {
+          const key = k.name.slice(5), s = k.metadata?.s || 0;
+          total += s;
+          if (!used.has(key)) unused.push({ key, size: s, uploaded: k.metadata?.u || 0 });
+        }
+        return json({ total, count: metas.length, unused, limit: 1e9 });
       }
       if (p === '/api/storage/cleanup' && m === 'POST') {
         // 지금 어느 화면에서도 쓰지 않고, 올린 지 1시간 넘은 파일만 지움 (방금 올리는 중인 파일 보호)
-        const { state } = await readState(env);
+        const state = await readState(env);
         const used = referencedKeys(state);
-        let cursor, removed = 0, freed = 0;
-        do {
-          const l = await env.BUCKET.list({ prefix: 'media/', cursor });
-          const del = l.objects.filter((o) => !used.has(o.key) && Date.now() - new Date(o.uploaded).getTime() > 3600e3);
-          if (del.length) { await env.BUCKET.delete(del.map((o) => o.key)); removed += del.length; freed += del.reduce((a, o) => a + o.size, 0); }
-          cursor = l.truncated ? l.cursor : null;
-        } while (cursor);
+        const metas = await listAll(env, 'meta:');
+        let removed = 0, freed = 0, ops = 0;
+        for (const k of metas) {
+          const key = k.name.slice(5), md = k.metadata || {};
+          if (used.has(key) || Date.now() - (md.u || 0) < 3600e3) continue;
+          const parts = md.p || 1;
+          if (ops + parts + 1 > 700) break; // 하루 삭제 한도(1,000) 보호
+          for (let n = 1; n <= parts; n++) await env.KV.delete(`chunk:${key}:${n}`);
+          await env.KV.delete(k.name);
+          ops += parts + 1; removed++; freed += md.s || 0;
+        }
         return json({ removed, freed });
       }
 

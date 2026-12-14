@@ -5,7 +5,7 @@
   const qs = new URLSearchParams(location.search);
   const PREVIEW = qs.get('preview') === '1';
   const W = 1920, H = 1080;
-  const POLL_MS = 30 * 1000, PING_MS = 5 * 60 * 1000;
+  const POLL_MS = 30 * 1000, PING_MS = 30 * 60 * 1000; // 신호는 30분마다 (KV 하루 쓰기 1,000번 한도 아끼기)
   const MEDIA_CACHE = 'signage-media-v1';
 
   let code = (qs.get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');

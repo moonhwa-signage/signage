@@ -1,6 +1,6 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 (function (g) {
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)

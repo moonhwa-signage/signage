@@ -1,5 +1,5 @@
 {
-  // 사이니지 웹앱 — Cloudflare Workers 설정
+  // 사이니지 웹앱 — Cloudflare Workers 설정 (무료 플랜, 결제 수단 필요 없음)
   "name": "signage",
   "main": "src/worker.js",
   "compatibility_date": "2025-11-01",
@@ -7,9 +7,10 @@
     "directory": "public",
     "run_worker_first": ["/api/*", "/media/*"]
   },
-  // 사진·영상을 저장하는 R2 저장소 (이름을 바꿨다면 bucket_name도 같이 바꿔 주세요)
-  "r2_buckets": [
-    { "binding": "BUCKET", "bucket_name": "signage-media" }
+  // 설정·사진·영상을 저장하는 KV 공간
+  // ↓ 설치 안내서 2단계에서 복사한 KV ID를 따옴표 안에 붙여 넣으세요 (32자리 영문·숫자)
+  "kv_namespaces": [
+    { "binding": "KV", "id": "여기에_KV_ID_붙여넣기" }
   ],
   // 대시보드에서 넣은 ADMIN_PASSWORD가 배포 때 지워지지 않게 유지
   "keep_vars": true

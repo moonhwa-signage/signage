@@ -51,7 +51,7 @@
   }
 
   /* ================= 상태 ================= */
-  let state = null, etag = null, curId = localStorage.getItem('sg-cur') || null, tab = 'slides';
+  let state = null, rev = 0, curId = localStorage.getItem('sg-cur') || null, tab = 'slides';
   const cur = () => state.channels.find((c) => c.id === curId) || state.channels[0];
 
   function normalize() {
@@ -76,7 +76,7 @@
   function changed(opts = {}) {
     seq++;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(save, 1200);
+    saveTimer = setTimeout(save, 2500); // KV는 같은 칸을 1초에 한 번만 쓸 수 있고 하루 쓰기 1,000번 한도가 있어 묶어서 저장
     setSaveState();
     if (opts.render) renderPanel();
     if (opts.header) renderHeader();
@@ -88,8 +88,9 @@
     saving = true; saveFailed = false; setSaveState();
     const mySeq = seq;
     try {
-      const r = await api('/api/state', { method: 'PUT', body: { state, etag } });
-      etag = r.etag; savedSeq = mySeq; lastSavedAt = new Date();
+      const r = await api('/api/state', { method: 'PUT', body: { state, rev } });
+      rev = r.rev; state.rev = r.rev; state.backupAt = r.backupAt; savedSeq = mySeq; lastSavedAt = new Date();
+      cacheState();
     } catch (e) {
       if (e.code === 'CONFLICT') showConflict();
       else if (e.message !== 'AUTH') saveFailed = true;
@@ -115,13 +116,17 @@
       <button class="btn small" id="cfLoad">최신 내용 불러오기</button><button class="btn small" id="cfMine">내 내용으로 덮어쓰기</button>`;
     $('#cfLoad').onclick = async () => { clearBanner(); await loadState(); renderAll(); toast('최신 내용을 불러왔어요.'); };
     $('#cfMine').onclick = async () => {
-      const r = await api('/api/state'); etag = r.etag; clearBanner(); seq++; save();
+      const r = await api('/api/state'); rev = Math.max(rev, r.rev || 0); clearBanner(); seq++; save();
     };
   }
   function clearBanner() { const b = $('#banner'); b.hidden = true; b.innerHTML = ''; delete b.dataset.conflict; }
   addEventListener('beforeunload', (e) => {
     if (seq !== savedSeq || uploads.some((u) => u.status === 'up' || u.status === 'wait')) { e.preventDefault(); e.returnValue = ''; }
   });
+
+  function cacheState() {
+    try { localStorage.setItem('sg-state-cache', JSON.stringify({ rev, state })); } catch {}
+  }
 
   /* ================= 로그인 ================= */
   function showLogin(msg) {
@@ -146,7 +151,12 @@
 
   async function loadState() {
     const r = await api('/api/state');
-    state = r.state; etag = r.etag;
+    state = r.state; rev = r.rev || 0;
+    // KV는 바뀐 내용이 퍼지는 데 1분쯤 걸림 → 이 브라우저가 방금 저장한 내용이 더 새것이면 그것을 씀
+    try {
+      const c = JSON.parse(localStorage.getItem('sg-state-cache') || 'null');
+      if (c && c.rev > rev) { state = c.state; rev = c.rev; }
+    } catch {}
     normalize();
     seq = savedSeq = 0;
   }
@@ -157,7 +167,7 @@
     $('#ver').textContent = S.APP_VERSION;
     $('#credit').textContent = CREDIT;
     renderAll();
-    if (!etag) { seq++; save(); } // 처음 쓰는 경우 기본 화면 저장
+    if (!rev) { seq++; save(); } // 처음 쓰는 경우 기본 화면 저장
   }
 
   /* ================= 화면 그리기 ================= */
@@ -233,7 +243,10 @@
 
   /* ================= 올리기 ================= */
   const uploads = []; // {id, name, pct, status, msg}
-  const PART = 10 * 1024 * 1024;
+  const PART = 20 * 1024 * 1024;      // KV 한 칸 최대 25MB → 20MB씩 나눠 올림
+  const MAX_FILE = 150 * 1024 * 1024; // 무료 저장 공간이 1GB라 파일 하나는 150MB까지
+  const SPACE = 1e9;
+  let spaceUsed = null;               // 올리기 전에 남은 공간 확인용
   const IMG_OK = /^image\/(jpeg|png|gif|webp|bmp|avif)$/;
   const VID_OK = /^video\/(mp4|webm|quicktime)$/;
 
@@ -260,11 +273,12 @@
         const img = await loadImage(url);
         let w = img.naturalWidth, h = img.naturalHeight, main = file;
         // 4K보다 큰 사진은 줄여서 올림 (TV 메모리·저장공간 아끼기). 움직이는 GIF는 그대로.
-        if (type !== 'image/gif' && (w > 3840 || h > 2160)) {
+        // 1920×1080보다 큰 사진은 줄여서 올림 (무료 저장 공간 1GB 아끼기). 움직이는 GIF는 그대로.
+        if (type !== 'image/gif' && (w > 1920 || h > 1080)) {
           const outType = type === 'image/png' ? 'image/png' : 'image/jpeg';
-          main = await canvasBlob(img, 3840, 2160, outType, 0.9);
+          main = await canvasBlob(img, 1920, 1080, outType, 0.88);
           main.name = file.name.replace(/\.\w+$/, outType === 'image/png' ? '.png' : '.jpg');
-          const k = Math.min(3840 / w, 2160 / h); w = Math.round(w * k); h = Math.round(h * k);
+          const k = Math.min(1920 / w, 1080 / h); w = Math.round(w * k); h = Math.round(h * k);
         }
         const thumb = await canvasBlob(img, 480, 270);
         return { kind: 'image', main, thumb, w, h, dur: 0 };
@@ -299,7 +313,7 @@
   }
   async function putFile(blob, name, type, onProgress = () => {}) {
     const st = await api('/api/upload/start', { method: 'POST', body: { name, type, size: blob.size } });
-    const parts = [];
+    let done = 0;
     try {
       const n = Math.max(1, Math.ceil(blob.size / PART));
       for (let i = 0; i < n; i++) {
@@ -310,12 +324,13 @@
           try { part = await sendPart(q, piece, (l) => onProgress(i * PART + l)); break; }
           catch (e) { if (++tries >= 3) throw e; await new Promise((r) => setTimeout(r, 1500 * tries)); }
         }
-        parts.push(part);
+        done = i + 1;
       }
-      await api('/api/upload/complete', { method: 'POST', body: { key: st.key, uploadId: st.uploadId, parts } });
+      await api('/api/upload/complete', { method: 'POST', body: { key: st.key, size: blob.size, type, parts: n, chunk: PART } });
+      if (spaceUsed !== null) spaceUsed += blob.size;
       return st.key;
     } catch (e) {
-      api('/api/upload/abort', { method: 'POST', body: { key: st.key, uploadId: st.uploadId } }).catch(() => {});
+      api('/api/upload/abort', { method: 'POST', body: { key: st.key, parts: done } }).catch(() => {});
       throw e;
     }
   }
@@ -337,6 +352,9 @@
         u.status = 'up'; u.msg = '준비 중…'; drawUpload(u);
         try {
           const p = await prepare(u.file);
+          if (p.main.size > MAX_FILE) throw new Error(`파일이 너무 커요(${fmtSize(p.main.size)}). 무료 저장 공간(1GB)을 아끼려고 150MB까지만 받아요. 영상 길이를 줄이거나 1080p로 다시 저장해 주세요.`);
+          if (spaceUsed === null) { try { spaceUsed = (await api('/api/storage')).total; } catch { spaceUsed = 0; } }
+          if (spaceUsed + p.main.size > SPACE * 0.97) throw new Error(`저장 공간이 모자라요(지금 ${fmtSize(spaceUsed)} / 1GB). [관리 → 저장 공간]에서 쓰지 않는 파일을 정리하거나, 안 쓰는 슬라이드를 지워 주세요.`);
           const total = p.main.size + p.thumb.size;
           u.msg = fmtSize(p.main.size);
           const mainKey = await putFile(p.main, p.main.name || u.file.name, p.main.type || u.file.type, (l) => { u.pct = Math.round((l / total) * 100); drawUpload(u); });
@@ -400,7 +418,7 @@
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="사진이나 영상 올리기">
           <div class="big-ic">${ic('upload')}</div>
           <b><span class="pc-only">사진·영상을 여기에 끌어다 놓거나, </span>눌러서 사진·영상 고르기</b>
-          <span>여러 개를 한 번에 올릴 수 있어요 · 사진 JPG·PNG·GIF, 영상 MP4 · 가장 잘 맞는 크기 1920×1080(16:9)</span>
+          <span>여러 개를 한 번에 올릴 수 있어요 · 사진 JPG·PNG·GIF, 영상 MP4(150MB까지) · 가장 잘 맞는 크기 1920×1080(16:9)</span>
         </div>
         <div class="uploads" id="uploads"></div>
       </div>
@@ -842,7 +860,7 @@
         <ol class="steps">
           <li>TV(또는 TV에 연결한 PC·미니PC·스틱)에서 <b>크롬이나 웨일</b>을 열고 위 주소를 넣어요. <span class="muted">주소 대신 <b>${esc(location.host)}/tv</b>만 열고 코드 <b>${ch.code}</b>를 넣어도 돼요.</span></li>
           <li>화면을 <b>한 번 누르거나 클릭</b>하면 전체 화면이 돼요(영상 소리도 이때 켜져요).</li>
-          <li>그다음부터는 사진·영상을 이 관리 화면에서 바꾸기만 하면 TV에 <b>30초 안에</b> 저절로 반영돼요.</li>
+          <li>그다음부터는 사진·영상을 이 관리 화면에서 바꾸기만 하면 TV에 <b>1~2분 안에</b> 저절로 반영돼요.</li>
           <li>인터넷이 잠깐 끊겨도 받아 둔 사진·영상으로 계속 재생해요.</li>
         </ol>
         <details style="margin-top:14px"><summary><b>PC를 켜면 사이니지가 저절로 전체 화면으로 뜨게 하기 (윈도우)</b></summary>
@@ -860,7 +878,7 @@
         </details>
       </div>
       <div class="card">
-        <div class="card-head"><h2>${ic('tv')} 연결된 TV <span class="sub">5분마다 신호를 보내요</span></h2><button class="btn small" id="refreshDev">새로고침</button></div>
+        <div class="card-head"><h2>${ic('tv')} 연결된 TV <span class="sub">TV가 30분마다 신호를 보내요</span></h2><button class="btn small" id="refreshDev">새로고침</button></div>
         <div id="devices" class="devices"><span class="muted">불러오는 중…</span></div>
       </div>
       <div class="card">
@@ -903,7 +921,7 @@
       const list = r.devices.filter((d) => d.code === ch.code).sort((a, b) => b.at.localeCompare(a.at));
       if (!list.length) { box.innerHTML = '<div class="empty" style="padding:20px"><b>아직 연결된 TV가 없어요</b>위 주소를 TV에서 열면 몇 분 안에 여기에 나타나요.</div>'; return; }
       box.innerHTML = list.map((d) => {
-        const fresh = Date.now() - new Date(d.at).getTime() < 11 * 60000;
+        const fresh = Date.now() - new Date(d.at).getTime() < 35 * 60000;
         const stt = fresh ? (d.sleeping ? '꺼짐 시간(쉬는 중)' : '재생 중') : '연결 끊김';
         return `<div class="device"><span class="dot ${fresh ? (d.sleeping ? 'sleep' : 'on') : ''}" title="${stt}"></span>
           <div><b>${stt}</b> <span class="muted small-text">· 마지막 신호 ${ago(d.at)}</span><div class="muted small-text">${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app && d.app !== S.APP_VERSION ? ` · 이전 버전 v${esc(d.app)}` : ''}</div></div>
@@ -943,11 +961,11 @@
         ${state.channels.length > 1 ? `<div class="field" style="margin-top:16px"><span class="lbl">꾸미기 설정 가져오기</span><div class="row"><select class="inp" id="copyFrom">${state.channels.filter((c) => c.id !== ch.id).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><button class="btn small" id="copySettings">‘${esc(ch.name)}’에 똑같이 적용</button></div></div>` : ''}
       </div>
       <div class="card">
-        <div class="card-head"><h2>${ic('box')} 저장 공간 <span class="sub">무료 10GB</span></h2></div>
+        <div class="card-head"><h2>${ic('box')} 저장 공간 <span class="sub">무료 1GB</span></h2></div>
         <div id="storage" class="muted">계산하는 중…</div>
       </div>
       <div class="card">
-        <div class="card-head"><h2>${ic('history')} 이전으로 되돌리기 <span class="sub">날짜별로 14일치 보관</span></h2></div>
+        <div class="card-head"><h2>${ic('history')} 이전으로 되돌리기 <span class="sub">날짜별로 약 15일치 보관</span></h2></div>
         <div id="backups" class="list-plain"><span class="muted">불러오는 중…</span></div>
       </div>
       <div class="card">
@@ -992,10 +1010,11 @@
     const box = $('#storage');
     try {
       const r = await api('/api/storage');
-      const pct = Math.min(100, (r.total / 10e9) * 100);
+      const pct = Math.min(100, (r.total / SPACE) * 100);
+      spaceUsed = r.total;
       const un = r.unused.reduce((a, x) => a + x.size, 0);
       box.className = '';
-      box.innerHTML = `<div><b>${fmtSize(r.total)}</b> 사용 중 <span class="muted">(파일 ${r.count}개)</span></div>
+      box.innerHTML = `<div><b>${fmtSize(r.total)}</b> / 1GB 사용 중 <span class="muted">(파일 ${r.count}개 · 남은 공간 ${fmtSize(Math.max(0, SPACE - r.total))})</span></div>
         <div class="meter"><i style="width:${Math.max(1, pct)}%"></i></div>
         ${r.unused.length ? `<div class="row" style="justify-content:space-between"><span class="small-text">어느 화면에서도 쓰지 않는 파일 <b>${r.unused.length}개 (${fmtSize(un)})</b></span><button class="btn small" id="cleanup">정리하기</button></div>
           <p class="note">지운 슬라이드의 파일이에요. 정리하면 ‘되돌리기’로 그 슬라이드를 살려도 사진이 안 나와요.</p>` : '<p class="note">정리할 파일이 없어요.</p>'}`;
