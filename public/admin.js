@@ -1535,18 +1535,20 @@
 
   /* ================= 디자인(테마) ================= */
   const THEMES = [
-    ['', '기본', '남색으로 정돈한 기본 화면', ['#1f3b63', '#f4f6f9', '#ffffff', '#1d7a46']],
+    ['blocks', '늘봄 블록 (기본)', '둥근 블록과 두툼한 그림자, 세트마다 연한 색', ['#ffc94a', '#8bd17c', '#7cc6f2', '#f27c9a']],
+    ['base', '남색 정돈형', '처음 만든 남색 화면', ['#1f3b63', '#f4f6f9', '#ffffff', '#1d7a46']],
     ['onair', '방송 조정실', '어두운 화면, 미리보기를 송출 모니터처럼 크게. 빨간 불은 TV에 나가는 것에만', ['#161c24', '#1e2630', '#e6ebf1', '#ff3b30']],
     ['binder', '바인더 색인', '세트마다 색을 붙여 파일철 색인처럼 구분', ['#22313f', '#2f6fdb', '#1f9d6b', '#e8710a']],
     ['schoolzone', '스쿨존', '큰 글씨·큰 버튼, 노란색은 주요 동작에만', ['#ffd400', '#141414', '#ffffff', '#f3f3f0']],
     ['chalk', '칠판', '머리글과 미리보기를 교실 칠판처럼, 본문은 밝게', ['#2f4a3b', '#8a6a43', '#f3efe2', '#f2d65c']],
     ['notebook', '알림장', '줄 공책 바탕에 파란 펜 글씨, 미리보기는 테이프로 붙인 사진', ['#fdfdfb', '#2b4c9b', '#dce5f3', '#d8483f']],
-    ['blocks', '늘봄 블록', '둥근 블록과 두툼한 그림자, 세트마다 연한 색', ['#ffc94a', '#8bd17c', '#7cc6f2', '#f27c9a']],
   ];
-  const curTheme = () => { try { return localStorage.getItem('sg-theme') || ''; } catch { return ''; } };
+  // 기본 디자인은 '늘봄 블록'. 다른 것을 고르면 이 브라우저에 기억
+  const DEFAULT_THEME = 'blocks';
+  const curTheme = () => { try { return localStorage.getItem('sg-theme') || DEFAULT_THEME; } catch { return DEFAULT_THEME; } };
   function setTheme(k) {
-    try { k ? localStorage.setItem('sg-theme', k) : localStorage.removeItem('sg-theme'); } catch {}
-    if (k) document.documentElement.dataset.theme = k; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('sg-theme', k); } catch {}
+    if (k && k !== 'base') document.documentElement.dataset.theme = k; else delete document.documentElement.dataset.theme;
   }
 
   /* ================= 관리 탭 ================= */
