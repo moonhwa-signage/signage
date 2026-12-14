@@ -1,104 +1,131 @@
-// 사이니지(TV) 화면 — 슬라이드만 재생합니다.
+// 자동으로 만든 파일입니다. 고칠 때는 src-tv/tv.js를 고친 뒤 npm run build:tv
+var __async = (__this, __arguments, generator) => {
+  return new Promise((resolve, reject) => {
+    var fulfilled = (value) => {
+      try {
+        step(generator.next(value));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    var rejected = (value) => {
+      try {
+        step(generator.throw(value));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    var step = (x) => x.done ? resolve(x.value) : Promise.resolve(x.value).then(fulfilled, rejected);
+    step((generator = generator.apply(__this, __arguments)).next());
+  });
+};
+const PRESS = "onpointerdown" in window ? "pointerdown" : "ontouchstart" in window ? "touchstart" : "mousedown";
+const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
 (() => {
   const S = window.Signage;
   const $ = (s) => document.querySelector(s);
   const qs = new URLSearchParams(location.search);
-  const PREVIEW = qs.get('preview') === '1';
+  const PREVIEW = qs.get("preview") === "1";
   const W = 1920, H = 1080;
-  const POLL_MS = 30 * 1000, PING_MS = 30 * 60 * 1000; // 신호는 30분마다 (KV 하루 쓰기 1,000번 한도 아끼기)
-  const MEDIA_CACHE = 'signage-media-v1';
-
-  let code = (qs.get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const POLL_MS = 30 * 1e3, PING_MS = 30 * 60 * 1e3;
+  const MEDIA_CACHE = "signage-media-v1";
+  let code = (qs.get("c") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!PREVIEW) {
     try {
-      if (code) localStorage.setItem('sg-code', code);
-      else code = localStorage.getItem('sg-code') || '';
-    } catch {}
+      if (code) localStorage.setItem("sg-code", code);
+      else code = localStorage.getItem("sg-code") || "";
+    } catch (e) {
+    }
   }
-
   let channel = null, st = S.settingsOf(null), etag = null, serverAppVersion = null;
-  let current = null;             // { slide, layer, el, video }
+  let current = null;
   let advanceTimer = null, safetyTimer = null, retryTimer = null;
   let shuffleQueue = [];
   let audioUnlocked = false;
   let sleeping = false;
   let forcedSleepPreview = false;
   const startedAt = Date.now();
-  const blobUrls = new Map();     // key -> objectURL (기기에 받아 둔 파일)
-
-  /* ---------- 16:9 무대 크기 맞추기 ---------- */
-  const stage = $('#stage');
+  const blobUrls = /* @__PURE__ */ new Map();
+  const stage = $("#stage");
   function fit() {
     const vw = innerWidth, vh = innerHeight;
     const s = Math.min(vw / W, vh / H);
-    stage.style.transform = `scale(${s})`;
-    stage.style.left = (vw - W * s) / 2 + 'px';
-    stage.style.top = (vh - H * s) / 2 + 'px';
+    stage.style.transform = "scale(".concat(s, ")");
+    stage.style.left = (vw - W * s) / 2 + "px";
+    stage.style.top = (vh - H * s) / 2 + "px";
   }
-  addEventListener('resize', fit);
+  addEventListener("resize", fit);
   fit();
-
-  /* ---------- 미디어 주소 (받아 둔 파일이 있으면 그것 사용 → 인터넷이 끊겨도 재생) ---------- */
-  const netUrl = (key) => '/media/' + key;
-  async function mediaUrl(key) {
-    if (!key) return '';
-    if (blobUrls.has(key)) return blobUrls.get(key);
-    if (PREVIEW || !('caches' in window)) return netUrl(key);
-    try {
-      const c = await caches.open(MEDIA_CACHE);
-      const r = await c.match(netUrl(key));
-      if (r) {
-        const u = URL.createObjectURL(await r.blob());
-        blobUrls.set(key, u);
-        return u;
+  const netUrl = (key) => "/media/" + key;
+  function mediaUrl(key) {
+    return __async(this, null, function* () {
+      if (!key) return "";
+      if (blobUrls.has(key)) return blobUrls.get(key);
+      if (PREVIEW || !("caches" in window)) return netUrl(key);
+      try {
+        const c = yield caches.open(MEDIA_CACHE);
+        const r = yield c.match(netUrl(key));
+        if (r) {
+          const u = URL.createObjectURL(yield r.blob());
+          blobUrls.set(key, u);
+          return u;
+        }
+      } catch (e) {
       }
-    } catch {}
-    return netUrl(key);
+      return netUrl(key);
+    });
   }
   let prefetching = false;
-  async function prefetchAll() {
-    if (PREVIEW || prefetching || !('caches' in window) || !channel) return;
-    prefetching = true;
-    try {
-      const keys = neededKeys();
-      const c = await caches.open(MEDIA_CACHE);
-      for (const key of keys) {
-        if (await c.match(netUrl(key))) continue;
-        try {
-          const r = await fetch(netUrl(key), { cache: 'no-store' });
-          if (r.ok && r.status === 200) await c.put(netUrl(key), r);
-        } catch { break; } // 인터넷이 끊기면 다음 기회에
-      }
-      // 더 이상 쓰지 않는 파일은 기기에서 지움
-      for (const req of await c.keys()) {
-        const key = decodeURIComponent(new URL(req.url).pathname.slice(7));
-        if (!keys.has(key)) {
-          await c.delete(req);
-          if (blobUrls.has(key) && current?.slide?.key !== key) { URL.revokeObjectURL(blobUrls.get(key)); blobUrls.delete(key); }
+  function prefetchAll() {
+    return __async(this, null, function* () {
+      var _a;
+      if (PREVIEW || prefetching || !("caches" in window) || !channel) return;
+      prefetching = true;
+      try {
+        const keys = neededKeys();
+        const c = yield caches.open(MEDIA_CACHE);
+        for (const key of keys) {
+          if (yield c.match(netUrl(key))) continue;
+          try {
+            const r = yield fetch(netUrl(key), { cache: "no-store" });
+            if (r.ok && r.status === 200) yield c.put(netUrl(key), r);
+          } catch (e) {
+            break;
+          }
         }
+        for (const req of yield c.keys()) {
+          const key = decodeURIComponent(new URL(req.url).pathname.slice(7));
+          if (!keys.has(key)) {
+            yield c.delete(req);
+            if (blobUrls.has(key) && ((_a = current == null ? void 0 : current.slide) == null ? void 0 : _a.key) !== key) {
+              URL.revokeObjectURL(blobUrls.get(key));
+              blobUrls.delete(key);
+            }
+          }
+        }
+      } finally {
+        prefetching = false;
       }
-    } finally { prefetching = false; }
+    });
   }
   function neededKeys() {
-    const keys = new Set();
-    for (const s of channel?.slides || []) if (s.key && s.enabled !== false) {
+    const keys = /* @__PURE__ */ new Set();
+    for (const s of (channel == null ? void 0 : channel.slides) || []) if (s.key && s.enabled !== false) {
       const stt = S.slideStatus(s).code;
-      if (stt !== 'ended') keys.add(s.key);
+      if (stt !== "ended") keys.add(s.key);
     }
     if (st.logo.show && st.logo.key) keys.add(st.logo.key);
-    if (st.sleep.enabled && st.sleep.mode === 'image' && st.sleep.imageKey) keys.add(st.sleep.imageKey);
+    if (st.sleep.enabled && st.sleep.mode === "image" && st.sleep.imageKey) keys.add(st.sleep.imageKey);
     return keys;
   }
-
-  /* ---------- 받은 설정 적용 ---------- */
   function apply(ch) {
     channel = ch;
     st = S.settingsOf(ch);
-    stage.style.setProperty('--bg', st.bgColor);
-    stage.style.setProperty('--t', (st.transition === 'none' ? 0 : st.transitionSec) + 's');
-    stage.style.setProperty('--mx', (W * st.margin) / 100 + 'px');
-    stage.style.setProperty('--my', (H * st.margin) / 100 + 'px');
-    stage.className = 'tr-' + st.transition;
+    stage.style.setProperty("--bg", st.bgColor);
+    stage.style.setProperty("--t", (st.transition === "none" ? 0 : st.transitionSec) + "s");
+    stage.style.setProperty("--mx", W * st.margin / 100 + "px");
+    stage.style.setProperty("--my", H * st.margin / 100 + "px");
+    stage.className = "tr-" + st.transition;
     renderTicker();
     renderCorners();
     checkSleep();
@@ -109,29 +136,27 @@
     }
     prefetchAll();
   }
-
-  // 지금 보이는 슬라이드의 맞춤/소리 설정이 바뀌면 바로 반영
   function refreshCurrentLook() {
     if (!current) return;
     const s = (channel.slides || []).find((x) => x.id === current.slide.id) || current.slide;
     current.slide = s;
     const fitMode = s.fit || st.fit;
-    current.layer.querySelectorAll('.media').forEach((m) => { m.className = 'media fit-' + fitMode; });
-    const bg = current.layer.querySelector('.blurbg');
-    if (bg) bg.style.display = fitMode === 'contain' && st.fitBg === 'blur' ? '' : 'none';
+    current.layer.querySelectorAll(".media").forEach((m) => {
+      m.className = "media fit-" + fitMode;
+    });
+    const bg = current.layer.querySelector(".blurbg");
+    if (bg) bg.style.display = fitMode === "contain" && st.fitBg === "blur" ? "" : "none";
     if (current.video) setSound(current.video, s);
   }
-
-  /* ---------- 재생 순서 ---------- */
   function playable() {
-    const now = new Date();
-    return (channel?.slides || []).filter((s) => s.key && S.isPlayable(s, now));
+    const now = /* @__PURE__ */ new Date();
+    return ((channel == null ? void 0 : channel.slides) || []).filter((s) => s.key && S.isPlayable(s, now));
   }
   function pickNext() {
     const list = playable();
     if (!list.length) return null;
     if (st.shuffle && list.length > 2) {
-      shuffleQueue = shuffleQueue.filter((id) => list.some((s) => s.id === id));
+      shuffleQueue = shuffleQueue.filter((id2) => list.some((s) => s.id === id2));
       if (!shuffleQueue.length) {
         shuffleQueue = list.map((s) => s.id).sort(() => Math.random() - 0.5);
         if (current && shuffleQueue[0] === current.slide.id) shuffleQueue.push(shuffleQueue.shift());
@@ -140,7 +165,6 @@
       return list.find((s) => s.id === id);
     }
     if (!current) return list[0];
-    // 지금 슬라이드의 원래 순서 다음 것 (꺼진 것은 건너뜀)
     const all = channel.slides || [];
     const pos = all.findIndex((s) => s.id === current.slide.id);
     for (let i = 1; i <= all.length; i++) {
@@ -149,241 +173,319 @@
     }
     return list[0];
   }
-
-  function clearTimers() { clearTimeout(advanceTimer); clearTimeout(safetyTimer); clearTimeout(retryTimer); }
-
-  async function next() {
-    clearTimers();
-    if (sleeping) return;
-    // 새 버전이 나왔으면 슬라이드가 바뀌는 때에 새로고침
-    if (!PREVIEW && serverAppVersion && serverAppVersion !== S.APP_VERSION && navigator.onLine) { location.reload(); return; }
-    if (!PREVIEW && new Date().getHours() === 3 && Date.now() - startedAt > 3 * 3600e3 && navigator.onLine) { location.reload(); return; } // 하루 한 번 새로 시작(메모리 정리)
-    const s = pickNext();
-    $('#empty').hidden = !!s || !channel;
-    if (!s) {
-      if (current) { hideLayer(current.layer); current = null; }
-      retryTimer = setTimeout(next, 15000);
-      return;
-    }
-    if (current && current.slide.id === s.id) { // 한 개뿐일 때
-      if (current.video) { current.video.currentTime = 0; current.video.play().catch(() => {}); armVideo(current.video, s); }
-      else advanceTimer = setTimeout(next, (s.seconds || st.interval) * 1000);
-      return;
-    }
-    await show(s);
+  function clearTimers() {
+    clearTimeout(advanceTimer);
+    clearTimeout(safetyTimer);
+    clearTimeout(retryTimer);
   }
-
-  const layers = [$('#layerA'), $('#layerB')];
+  function next() {
+    return __async(this, null, function* () {
+      clearTimers();
+      if (sleeping) return;
+      if (!PREVIEW && serverAppVersion && serverAppVersion !== S.APP_VERSION && navigator.onLine) {
+        location.reload();
+        return;
+      }
+      if (!PREVIEW && (/* @__PURE__ */ new Date()).getHours() === 3 && Date.now() - startedAt > 3 * 36e5 && navigator.onLine) {
+        location.reload();
+        return;
+      }
+      const s = pickNext();
+      $("#empty").hidden = !!s || !channel;
+      if (!s) {
+        if (current) {
+          hideLayer(current.layer);
+          current = null;
+        }
+        retryTimer = setTimeout(next, 15e3);
+        return;
+      }
+      if (current && current.slide.id === s.id) {
+        if (current.video) {
+          current.video.currentTime = 0;
+          current.video.play().catch(() => {
+          });
+          armVideo(current.video, s);
+        } else advanceTimer = setTimeout(next, (s.seconds || st.interval) * 1e3);
+        return;
+      }
+      yield show(s);
+    });
+  }
+  const layers = [$("#layerA"), $("#layerB")];
   function freeLayer(layer) {
-    layer.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); });
-    layer.innerHTML = '';
-    layer.className = 'layer';
+    layer.querySelectorAll("video").forEach((v) => {
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+    });
+    layer.innerHTML = "";
+    layer.className = "layer";
   }
-  function hideLayer(layer) { layer.classList.remove('show'); setTimeout(() => freeLayer(layer), 50); }
-
-  async function show(s) {
-    const layer = current?.layer === layers[0] ? layers[1] : layers[0];
-    const old = current;
-    freeLayer(layer);
-    const url = await mediaUrl(s.key);
-    const fitMode = s.fit || st.fit;
-    let el, video = null;
-    if (fitMode === 'contain' && st.fitBg === 'blur') {
-      const bgUrl = s.type === 'video' ? (s.thumbKey ? await mediaUrl(s.thumbKey) : '') : url;
-      if (bgUrl) { const bg = new Image(); bg.className = 'blurbg'; bg.src = bgUrl; bg.alt = ''; layer.appendChild(bg); }
-    }
-    if (s.type === 'video') {
-      video = document.createElement('video');
-      video.className = 'media fit-' + fitMode;
-      video.playsInline = true; video.preload = 'auto';
-      video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
-      setSound(video, s);
-      video.src = url;
-      el = video;
-      layer.appendChild(video);
-      const ok = await waitFor(video, 'canplay', 15000);
-      if (!ok) { console.warn('영상 준비 실패', s.name); freeLayer(layer); advanceTimer = setTimeout(next, 1000); return; }
-      await playVideo(video, s);
-    } else {
-      el = new Image();
-      el.className = 'media fit-' + fitMode;
-      el.alt = '';
-      el.decoding = 'async';
-      el.src = url;
-      layer.appendChild(el);
-      const ok = await waitFor(el, 'load', 15000);
-      if (!ok) { console.warn('사진 불러오기 실패', s.name); freeLayer(layer); advanceTimer = setTimeout(next, 1000); return; }
-      try { await el.decode(); } catch {}
-    }
-    if (sleeping) { freeLayer(layer); return; }
-    // 전환
-    layer.classList.add('enter', 'top');
-    if (old) old.layer.classList.remove('top');
-    void layer.offsetWidth;
-    layer.classList.remove('enter');
-    layer.classList.add('show');
-    if (old) {
-      if (st.transition === 'slide') old.layer.classList.add('leave');
-      old.layer.classList.remove('show');
-      const t = st.transition === 'none' ? 0 : st.transitionSec * 1000 + 100;
-      setTimeout(() => { if (current?.layer !== old.layer) freeLayer(old.layer); }, t);
-    }
-    current = { slide: s, layer, el, video };
-    $('#empty').hidden = true;
-    if (video) armVideo(video, s);
-    else advanceTimer = setTimeout(next, Math.max(2, s.seconds || st.interval) * 1000);
+  function hideLayer(layer) {
+    layer.classList.remove("show");
+    setTimeout(() => freeLayer(layer), 50);
   }
-
+  function show(s) {
+    return __async(this, null, function* () {
+      const layer = (current == null ? void 0 : current.layer) === layers[0] ? layers[1] : layers[0];
+      const old = current;
+      freeLayer(layer);
+      const url = yield mediaUrl(s.key);
+      const fitMode = s.fit || st.fit;
+      let el, video = null;
+      if (fitMode === "contain" && st.fitBg === "blur") {
+        const bgUrl = s.type === "video" ? s.thumbKey ? yield mediaUrl(s.thumbKey) : "" : url;
+        if (bgUrl) {
+          const bg = new Image();
+          bg.className = "blurbg";
+          bg.src = bgUrl;
+          bg.alt = "";
+          layer.appendChild(bg);
+        }
+      }
+      if (s.type === "video") {
+        video = document.createElement("video");
+        video.className = "media fit-" + fitMode;
+        video.playsInline = true;
+        video.preload = "auto";
+        video.setAttribute("playsinline", "");
+        video.setAttribute("webkit-playsinline", "");
+        setSound(video, s);
+        video.src = url;
+        el = video;
+        layer.appendChild(video);
+        const ok = yield waitFor(video, "canplay", 15e3);
+        if (!ok) {
+          console.warn("\uC601\uC0C1 \uC900\uBE44 \uC2E4\uD328", s.name);
+          freeLayer(layer);
+          advanceTimer = setTimeout(next, 1e3);
+          return;
+        }
+        yield playVideo(video, s);
+      } else {
+        el = new Image();
+        el.className = "media fit-" + fitMode;
+        el.alt = "";
+        el.decoding = "async";
+        el.src = url;
+        layer.appendChild(el);
+        const ok = yield waitFor(el, "load", 15e3);
+        if (!ok) {
+          console.warn("\uC0AC\uC9C4 \uBD88\uB7EC\uC624\uAE30 \uC2E4\uD328", s.name);
+          freeLayer(layer);
+          advanceTimer = setTimeout(next, 1e3);
+          return;
+        }
+        try {
+          yield el.decode();
+        } catch (e) {
+        }
+      }
+      if (sleeping) {
+        freeLayer(layer);
+        return;
+      }
+      layer.classList.add("enter", "top");
+      if (old) old.layer.classList.remove("top");
+      void layer.offsetWidth;
+      layer.classList.remove("enter");
+      layer.classList.add("show");
+      if (old) {
+        if (st.transition === "slide") old.layer.classList.add("leave");
+        old.layer.classList.remove("show");
+        const t = st.transition === "none" ? 0 : st.transitionSec * 1e3 + 100;
+        setTimeout(() => {
+          if ((current == null ? void 0 : current.layer) !== old.layer) freeLayer(old.layer);
+        }, t);
+      }
+      current = { slide: s, layer, el, video };
+      $("#empty").hidden = true;
+      if (video) armVideo(video, s);
+      else advanceTimer = setTimeout(next, Math.max(2, s.seconds || st.interval) * 1e3);
+    });
+  }
   function armVideo(video, s) {
     clearTimeout(safetyTimer);
     video.onended = () => next();
-    video.onerror = () => { clearTimers(); advanceTimer = setTimeout(next, 1000); };
+    video.onerror = () => {
+      clearTimers();
+      advanceTimer = setTimeout(next, 1e3);
+    };
     const d = isFinite(video.duration) && video.duration > 0 ? video.duration : s.dur || 600;
-    safetyTimer = setTimeout(next, (d + 15) * 1000); // 끝 신호를 놓쳐도 멈추지 않게
+    safetyTimer = setTimeout(next, (d + 15) * 1e3);
   }
-
-  function wantsSound(s) { return !PREVIEW && (s.sound ?? st.video.sound) === true; }
+  function wantsSound(s) {
+    var _a;
+    return !PREVIEW && ((_a = s.sound) != null ? _a : st.video.sound) === true;
+  }
   function setSound(video, s) {
+    var _a;
     const want = wantsSound(s);
-    video.volume = Math.max(0, Math.min(1, (st.video.volume ?? 70) / 100));
+    video.volume = Math.max(0, Math.min(1, ((_a = st.video.volume) != null ? _a : 70) / 100));
     video.muted = !(want && audioUnlocked);
-    video.dataset.wantSound = want ? '1' : '';
+    video.dataset.wantSound = want ? "1" : "";
   }
-  async function playVideo(video, s) {
-    const want = wantsSound(s);
-    if (want && !audioUnlocked) {
-      // 브라우저는 사람이 한 번 누르기 전에는 소리 있는 자동 재생을 막는 경우가 많음 → 먼저 시도
-      video.muted = false;
-      try { await video.play(); audioUnlocked = true; return; }
-      catch { video.muted = true; hint('소리를 켜려면 화면을 한 번 눌러 주세요', 10000); }
-    }
-    try { await video.play(); } catch (e) { console.warn('재생 실패', e); }
-  }
-
-  function waitFor(el, ev, ms) {
-    return new Promise((res) => {
-      if (ev === 'load' && el.complete && el.naturalWidth) return res(true);
-      if (ev === 'canplay' && el.readyState >= 3) return res(true);
-      const t = setTimeout(() => done(false), ms);
-      const done = (v) => { clearTimeout(t); el.removeEventListener(ev, ok); el.removeEventListener('error', bad); res(v); };
-      const ok = () => done(true), bad = () => done(false);
-      el.addEventListener(ev, ok);
-      el.addEventListener('error', bad);
+  function playVideo(video, s) {
+    return __async(this, null, function* () {
+      const want = wantsSound(s);
+      if (want && !audioUnlocked) {
+        video.muted = false;
+        try {
+          yield video.play();
+          audioUnlocked = true;
+          return;
+        } catch (e) {
+          video.muted = true;
+          hint("\uC18C\uB9AC\uB97C \uCF1C\uB824\uBA74 \uD654\uBA74\uC744 \uD55C \uBC88 \uB20C\uB7EC \uC8FC\uC138\uC694", 1e4);
+        }
+      }
+      try {
+        yield video.play();
+      } catch (e) {
+        console.warn("\uC7AC\uC0DD \uC2E4\uD328", e);
+      }
     });
   }
-
-  /* ---------- 시계·날씨·로고 ---------- */
-  let clockEls = [], weatherEl = null, weatherData = null, weatherKey = '';
-  async function renderCorners() {
-    const box = $('#corners');
-    box.innerHTML = '';
-    const corners = {};
-    const corner = (pos) => {
-      if (!corners[pos]) {
-        const d = document.createElement('div');
-        d.className = 'corner';
-        d.dataset.pos = pos;
-        if (st.ticker.show && st.ticker.text.trim()) {
-          if (st.ticker.pos === 'top' && pos[0] === 't') d.classList.add('under-ticker');
-          if (st.ticker.pos === 'bottom' && pos[0] === 'b') d.classList.add('over-ticker');
+  function waitFor(el, ev, ms) {
+    return new Promise((res) => {
+      if (ev === "load" && el.complete && el.naturalWidth) return res(true);
+      if (ev === "canplay" && el.readyState >= 3) return res(true);
+      const t = setTimeout(() => done(false), ms);
+      const done = (v) => {
+        clearTimeout(t);
+        el.removeEventListener(ev, ok);
+        el.removeEventListener("error", bad);
+        res(v);
+      };
+      const ok = () => done(true), bad = () => done(false);
+      el.addEventListener(ev, ok);
+      el.addEventListener("error", bad);
+    });
+  }
+  let clockEls = [], weatherEl = null, weatherData = null, weatherKey = "";
+  function renderCorners() {
+    return __async(this, null, function* () {
+      const box = $("#corners");
+      box.innerHTML = "";
+      const corners = {};
+      const corner = (pos) => {
+        if (!corners[pos]) {
+          const d = document.createElement("div");
+          d.className = "corner";
+          d.dataset.pos = pos;
+          if (st.ticker.show && st.ticker.text.trim()) {
+            if (st.ticker.pos === "top" && pos[0] === "t") d.classList.add("under-ticker");
+            if (st.ticker.pos === "bottom" && pos[0] === "b") d.classList.add("over-ticker");
+          }
+          box.appendChild(d);
+          corners[pos] = d;
         }
-        box.appendChild(d);
-        corners[pos] = d;
+        return corners[pos];
+      };
+      clockEls = [];
+      weatherEl = null;
+      if (st.logo.show && st.logo.key) {
+        const img = new Image();
+        img.className = "logo";
+        img.alt = "";
+        img.style.width = st.logo.size + "px";
+        img.style.opacity = st.logo.opacity / 100;
+        corner(st.logo.pos).appendChild(img);
+        img.src = yield mediaUrl(st.logo.key);
       }
-      return corners[pos];
-    };
-    clockEls = []; weatherEl = null;
-    if (st.logo.show && st.logo.key) {
-      const img = new Image();
-      img.className = 'logo';
-      img.alt = '';
-      img.style.width = st.logo.size + 'px';
-      img.style.opacity = st.logo.opacity / 100;
-      corner(st.logo.pos).appendChild(img);
-      img.src = await mediaUrl(st.logo.key);
-    }
-    if (st.clock.show) {
-      const c = document.createElement('div');
-      c.className = 'widget clock' + (st.clock.box ? ' boxed' : '');
-      styleWidget(c, st.clock);
-      corner(st.clock.pos).appendChild(c);
-      clockEls.push(c);
-      tickClock();
-    }
-    if (st.weather.show) {
-      weatherEl = document.createElement('div');
-      weatherEl.className = 'widget weather' + (st.weather.box ? ' boxed' : '');
-      styleWidget(weatherEl, st.weather);
-      corner(st.weather.pos).appendChild(weatherEl);
-      const k = st.weather.lat + ',' + st.weather.lon;
-      if (k !== weatherKey) { weatherKey = k; weatherData = null; loadWeather(); }
-      else drawWeather();
-    }
+      if (st.clock.show) {
+        const c = document.createElement("div");
+        c.className = "widget clock" + (st.clock.box ? " boxed" : "");
+        styleWidget(c, st.clock);
+        corner(st.clock.pos).appendChild(c);
+        clockEls.push(c);
+        tickClock();
+      }
+      if (st.weather.show) {
+        weatherEl = document.createElement("div");
+        weatherEl.className = "widget weather" + (st.weather.box ? " boxed" : "");
+        styleWidget(weatherEl, st.weather);
+        corner(st.weather.pos).appendChild(weatherEl);
+        const k = st.weather.lat + "," + st.weather.lon;
+        if (k !== weatherKey) {
+          weatherKey = k;
+          weatherData = null;
+          loadWeather();
+        } else drawWeather();
+      }
+    });
   }
   function styleWidget(el, o) {
-    el.style.fontSize = o.size + 'px';
+    el.style.fontSize = o.size + "px";
     el.style.color = o.color;
-    el.style.background = o.box ? S.hexA('#000000', o.boxOpacity) : 'transparent';
+    el.style.background = o.box ? S.hexA("#000000", o.boxOpacity) : "transparent";
   }
   function tickClock() {
-    const now = new Date();
+    const now = /* @__PURE__ */ new Date();
     if (clockEls.length) {
       const t = S.clockText(now, st.clock);
-      const html = `<div class="time">${t.ampm ? `<span class="ampm">${t.ampm}</span>` : ''}${t.time}</div>${st.clock.date ? `<div class="date">${t.date}</div>` : ''}`;
+      const html = '<div class="time">'.concat(t.ampm ? '<span class="ampm">'.concat(t.ampm, "</span>") : "").concat(t.time, "</div>").concat(st.clock.date ? '<div class="date">'.concat(t.date, "</div>") : "");
       for (const el of clockEls) if (el.innerHTML !== html) el.innerHTML = html;
     }
-    const sc = $('#sleepClock');
-    if (sleeping && st.sleep.clock) sc.textContent = S.clockText(now, { h24: st.clock.h24 }).ampm + ' ' + S.clockText(now, { h24: st.clock.h24 }).time;
+    const sc = $("#sleepClock");
+    if (sleeping && st.sleep.clock) sc.textContent = S.clockText(now, { h24: st.clock.h24 }).ampm + " " + S.clockText(now, { h24: st.clock.h24 }).time;
   }
-  setInterval(tickClock, 1000);
-
-  async function loadWeather() {
-    if (!st.weather.show) return;
-    try {
-      const r = await fetch(`/api/weather?lat=${st.weather.lat}&lon=${st.weather.lon}`);
-      if (r.ok) weatherData = await r.json();
-    } catch {}
-    drawWeather();
+  setInterval(tickClock, 1e3);
+  function loadWeather() {
+    return __async(this, null, function* () {
+      if (!st.weather.show) return;
+      try {
+        const r = yield fetch("/api/weather?lat=".concat(st.weather.lat, "&lon=").concat(st.weather.lon));
+        if (r.ok) weatherData = yield r.json();
+      } catch (e) {
+      }
+      drawWeather();
+    });
   }
-  setInterval(loadWeather, 15 * 60 * 1000);
+  setInterval(loadWeather, 15 * 60 * 1e3);
   function drawWeather() {
     if (!weatherEl) return;
-    if (!weatherData || weatherData.temp == null) { weatherEl.style.display = 'none'; return; }
-    weatherEl.style.display = '';
+    if (!weatherData || weatherData.temp == null) {
+      weatherEl.style.display = "none";
+      return;
+    }
+    weatherEl.style.display = "";
     const w = S.weatherInfo(weatherData.code, weatherData.isDay);
     const r = (n) => Math.round(n);
-    weatherEl.innerHTML = `${S.weatherSvg(w.icon)}<span class="w-temp">${r(weatherData.temp)}°</span><span class="w-sub">${st.weather.place} ${w.text}${st.weather.minmax && weatherData.max != null ? `<br>최저 ${r(weatherData.min)}° · 최고 ${r(weatherData.max)}°` : ''}</span>`;
+    weatherEl.innerHTML = "".concat(S.weatherSvg(w.icon), '<span class="w-temp">').concat(r(weatherData.temp), '\xB0</span><span class="w-sub">').concat(st.weather.place, " ").concat(w.text).concat(st.weather.minmax && weatherData.max != null ? "<br>\uCD5C\uC800 ".concat(r(weatherData.min), "\xB0 \xB7 \uCD5C\uACE0 ").concat(r(weatherData.max), "\xB0") : "", "</span>");
   }
-
-  /* ---------- 한 줄 문구 ---------- */
-  let tickerSig = '', tickerRotate = null, tickerAnim = null;
+  let tickerSig = "", tickerRotate = null, tickerAnim = null;
   function renderTicker() {
     const tk = st.ticker;
-    const el = $('#ticker'), inner = el.querySelector('.ticker-in');
-    const lines = (tk.text || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const el = $("#ticker"), inner = el.querySelector(".ticker-in");
+    const lines = (tk.text || "").split("\n").map((x) => x.trim()).filter(Boolean);
     const on = tk.show && lines.length;
     const height = Math.round(tk.size * 1.75);
-    stage.style.setProperty('--tk', on ? height + 'px' : '0px');
+    stage.style.setProperty("--tk", on ? height + "px" : "0px");
     el.hidden = !on;
     const sig = JSON.stringify([on, tk, st.margin]);
     if (sig === tickerSig) return;
     tickerSig = sig;
     clearInterval(tickerRotate);
-    if (tickerAnim) { tickerAnim.cancel(); tickerAnim = null; }
+    if (tickerAnim) {
+      tickerAnim.cancel();
+      tickerAnim = null;
+    }
     if (!on) return;
-    el.className = `pos-${tk.pos} ${tk.mode}`;
-    el.style.height = height + 'px';
+    el.className = "pos-".concat(tk.pos, " ").concat(tk.mode);
+    el.style.height = height + "px";
     el.style.background = S.hexA(tk.bg, tk.bgOpacity);
-    inner.style.fontSize = tk.size + 'px';
+    inner.style.fontSize = tk.size + "px";
     inner.style.color = tk.color;
-    if (tk.mode === 'scroll') {
-      inner.style.textAlign = '';
-      const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-      inner.innerHTML = lines.map(esc).join('<span class="sep">◆</span>') + '<span class="sep">◆</span>';
+    if (tk.mode === "scroll") {
+      inner.style.textAlign = "";
+      const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+      inner.innerHTML = lines.map(esc).join('<span class="sep">\u25C6</span>') + '<span class="sep">\u25C6</span>';
       requestAnimationFrame(() => {
         const tw = inner.scrollWidth;
         const pxs = [0, 70, 110, 160, 220, 300][Math.max(1, Math.min(5, tk.speed))];
-        tickerAnim = inner.animate([{ transform: `translateX(${W}px)` }, { transform: `translateX(${-tw}px)` }], { duration: ((W + tw) / pxs) * 1000, iterations: Infinity });
+        tickerAnim = inner.animate([{ transform: "translateX(".concat(W, "px)") }, { transform: "translateX(".concat(-tw, "px)") }], { duration: (W + tw) / pxs * 1e3, iterations: Infinity });
       });
     } else {
       inner.style.textAlign = tk.align;
@@ -392,156 +494,220 @@
       if (lines.length > 1) {
         tickerRotate = setInterval(() => {
           inner.style.opacity = 0;
-          setTimeout(() => { i = (i + 1) % lines.length; inner.textContent = lines[i]; inner.style.opacity = 1; }, 500);
-        }, 8000);
+          setTimeout(() => {
+            i = (i + 1) % lines.length;
+            inner.textContent = lines[i];
+            inner.style.opacity = 1;
+          }, 500);
+        }, 8e3);
       }
     }
   }
-
-  /* ---------- 꺼짐 시간 ---------- */
-  async function checkSleep() {
-    const now = new Date();
-    const should = forcedSleepPreview || (!PREVIEW && S.isSleeping(st.sleep, now));
-    const el = $('#sleep');
-    if (should !== sleeping) {
-      sleeping = should;
-      el.hidden = !sleeping;
+  function checkSleep() {
+    return __async(this, null, function* () {
+      const now = /* @__PURE__ */ new Date();
+      const should = forcedSleepPreview || !PREVIEW && S.isSleeping(st.sleep, now);
+      const el = $("#sleep");
+      if (should !== sleeping) {
+        sleeping = should;
+        el.hidden = !sleeping;
+        if (sleeping) {
+          clearTimers();
+          if (current) {
+            hideLayer(current.layer);
+            current = null;
+          }
+        } else {
+          next();
+        }
+      }
       if (sleeping) {
-        clearTimers();
-        if (current) { hideLayer(current.layer); current = null; }
-      } else {
-        next();
+        const img = $("#sleepImg");
+        if (st.sleep.mode === "image" && st.sleep.imageKey) {
+          img.src = yield mediaUrl(st.sleep.imageKey);
+          img.style.display = "block";
+        } else {
+          img.style.display = "none";
+          img.removeAttribute("src");
+        }
+        const sc = $("#sleepClock");
+        sc.style.display = st.sleep.clock && st.sleep.mode === "black" ? "" : "none";
+        sc.style.left = 160 + Math.floor(now.getMinutes() * 37 % 1300) + "px";
+        sc.style.top = 120 + Math.floor(now.getMinutes() * 53 % 760) + "px";
+        tickClock();
       }
-    }
-    if (sleeping) {
-      const img = $('#sleepImg');
-      if (st.sleep.mode === 'image' && st.sleep.imageKey) { img.src = await mediaUrl(st.sleep.imageKey); img.style.display = 'block'; }
-      else { img.style.display = 'none'; img.removeAttribute('src'); }
-      const sc = $('#sleepClock');
-      sc.style.display = st.sleep.clock && st.sleep.mode === 'black' ? '' : 'none';
-      // 화면 자국(번인)을 막으려고 시계 위치를 조금씩 옮김
-      sc.style.left = 160 + Math.floor((now.getMinutes() * 37) % 1300) + 'px';
-      sc.style.top = 120 + Math.floor((now.getMinutes() * 53) % 760) + 'px';
-      tickClock();
-    }
+    });
   }
-  setInterval(checkSleep, 30 * 1000);
-
-  /* ---------- 서버에서 받기 ---------- */
-  const cacheKey = () => 'sg-data:' + code;
-  async function poll() {
-    if (!code) return;
-    try {
-      const r = await fetch('/api/play/' + code, { headers: etag ? { 'if-none-match': etag } : {}, cache: 'no-store' });
-      if (r.status === 304) return;
-      if (r.status === 404) {
-        const j = await r.json().catch(() => ({}));
-        if (!channel) showSetup(j.error || '화면 코드를 찾을 수 없어요.');
-        return;
+  setInterval(checkSleep, 30 * 1e3);
+  const cacheKey = () => "sg-data:" + code;
+  function poll() {
+    return __async(this, null, function* () {
+      if (!code) return;
+      try {
+        const r = yield fetch("/api/play/" + code, { headers: etag ? { "if-none-match": etag } : {}, cache: "no-store" });
+        if (r.status === 304) return;
+        if (r.status === 404) {
+          const j2 = yield r.json().catch(() => ({}));
+          if (!channel) showSetup(j2.error || "\uD654\uBA74 \uCF54\uB4DC\uB97C \uCC3E\uC744 \uC218 \uC5C6\uC5B4\uC694.");
+          return;
+        }
+        if (!r.ok) return;
+        etag = r.headers.get("etag");
+        const j = yield r.json();
+        serverAppVersion = j.appVersion;
+        try {
+          localStorage.setItem(cacheKey(), JSON.stringify(j.channel));
+        } catch (e) {
+        }
+        apply(j.channel);
+      } catch (e) {
       }
-      if (!r.ok) return;
-      etag = r.headers.get('etag');
-      const j = await r.json();
-      serverAppVersion = j.appVersion;
-      try { localStorage.setItem(cacheKey(), JSON.stringify(j.channel)); } catch {}
-      apply(j.channel);
-    } catch { /* 인터넷이 끊김 → 받아 둔 내용으로 계속 재생 */ }
+    });
   }
-  async function ping() {
-    if (!code || PREVIEW) return;
-    let id = '';
-    try { id = localStorage.getItem('sg-device') || ''; if (!id) { id = Math.random().toString(36).slice(2, 12); localStorage.setItem('sg-device', id); } } catch {}
-    fetch('/api/ping/' + code, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ deviceId: id, screen: `${screen.width}x${screen.height}`, app: S.APP_VERSION, slide: current?.slide?.name || '', sleeping }),
-    }).catch(() => {});
+  function ping() {
+    return __async(this, null, function* () {
+      var _a;
+      if (!code || PREVIEW) return;
+      let id = "";
+      try {
+        id = localStorage.getItem("sg-device") || "";
+        if (!id) {
+          id = Math.random().toString(36).slice(2, 12);
+          localStorage.setItem("sg-device", id);
+        }
+      } catch (e) {
+      }
+      fetch("/api/ping/" + code, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ deviceId: id, screen: "".concat(screen.width, "x").concat(screen.height), app: S.APP_VERSION, slide: ((_a = current == null ? void 0 : current.slide) == null ? void 0 : _a.name) || "", sleeping })
+      }).catch(() => {
+      });
+    });
   }
-
-  /* ---------- 처음 연결 화면 ---------- */
   function showSetup(msg) {
-    $('#setup').hidden = false;
-    $('#setupErr').textContent = msg || '';
-    const inp = $('#codeInput');
-    inp.value = code || '';
+    $("#setup").hidden = false;
+    $("#setupErr").textContent = msg || "";
+    const inp = $("#codeInput");
+    inp.value = code || "";
     setTimeout(() => inp.focus(), 50);
   }
-  $('#setupForm').addEventListener('submit', async (e) => {
+  $("#setupForm").addEventListener("submit", (e) => __async(null, null, function* () {
     e.preventDefault();
-    const v = $('#codeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (v.length < 4) { $('#setupErr').textContent = '코드를 끝까지 넣어 주세요.'; return; }
-    $('#setupErr').textContent = '확인하는 중…';
+    const v = $("#codeInput").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (v.length < 4) {
+      $("#setupErr").textContent = "\uCF54\uB4DC\uB97C \uB05D\uAE4C\uC9C0 \uB123\uC5B4 \uC8FC\uC138\uC694.";
+      return;
+    }
+    $("#setupErr").textContent = "\uD655\uC778\uD558\uB294 \uC911\u2026";
     try {
-      const r = await fetch('/api/play/' + v, { cache: 'no-store' });
-      if (!r.ok) { $('#setupErr').textContent = (await r.json().catch(() => ({}))).error || '연결하지 못했어요.'; return; }
-      try { localStorage.setItem('sg-code', v); } catch {}
-      location.replace('/tv?c=' + v);
-    } catch { $('#setupErr').textContent = '인터넷 연결을 확인해 주세요.'; }
-  });
-
-  /* ---------- 안내·전체 화면·소리 ---------- */
+      const r = yield fetch("/api/play/" + v, { cache: "no-store" });
+      if (!r.ok) {
+        $("#setupErr").textContent = (yield r.json().catch(() => ({}))).error || "\uC5F0\uACB0\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.";
+        return;
+      }
+      try {
+        localStorage.setItem("sg-code", v);
+      } catch (e2) {
+      }
+      location.replace("/tv?c=" + v);
+    } catch (e2) {
+      $("#setupErr").textContent = "\uC778\uD130\uB137 \uC5F0\uACB0\uC744 \uD655\uC778\uD574 \uC8FC\uC138\uC694.";
+    }
+  }));
   let hintTimer;
-  function hint(text, ms = 6000) {
+  function hint(text, ms = 6e3) {
     if (PREVIEW) return;
-    const h = $('#hint');
-    h.textContent = text; h.hidden = false; h.classList.remove('fade');
+    const h = $("#hint");
+    h.textContent = text;
+    h.hidden = false;
+    h.classList.remove("fade");
     clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => { h.classList.add('fade'); setTimeout(() => (h.hidden = true), 700); }, ms);
+    hintTimer = setTimeout(() => {
+      h.classList.add("fade");
+      setTimeout(() => h.hidden = true, 700);
+    }, ms);
   }
   function unlock() {
     if (PREVIEW) return;
     audioUnlocked = true;
-    if (current?.video && current.video.dataset.wantSound) { current.video.muted = false; current.video.play().catch(() => {}); }
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    if ((current == null ? void 0 : current.video) && current.video.dataset.wantSound) {
+      current.video.muted = false;
+      current.video.play().catch(() => {
+      });
+    }
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {
+    });
   }
-  addEventListener('pointerdown', unlock);
-  addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F' || e.key === 'Enter') unlock(); });
-
-  // 왼쪽 위 모서리를 2초 안에 5번 누르면 화면 코드 바꾸기
-  let taps = [];
-  $('#tap-zone').addEventListener('pointerdown', () => {
-    const t = Date.now();
-    taps = taps.filter((x) => t - x < 2000).concat(t);
-    if (taps.length >= 5) { taps = []; showSetup('다른 화면 코드로 바꾸려면 새 코드를 넣어 주세요.'); }
+  addEventListener(PRESS, unlock);
+  addEventListener("keydown", (e) => {
+    if (e.key === "f" || e.key === "F" || e.key === "Enter") unlock();
   });
-
-  // 마우스 커서 숨기기
+  let taps = [];
+  $("#tap-zone").addEventListener(PRESS, () => {
+    const t = Date.now();
+    taps = taps.filter((x) => t - x < 2e3).concat(t);
+    if (taps.length >= 5) {
+      taps = [];
+      showSetup("\uB2E4\uB978 \uD654\uBA74 \uCF54\uB4DC\uB85C \uBC14\uAFB8\uB824\uBA74 \uC0C8 \uCF54\uB4DC\uB97C \uB123\uC5B4 \uC8FC\uC138\uC694.");
+    }
+  });
   let idleT;
-  addEventListener('pointermove', () => { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3000); });
-  document.body.classList.add('idle');
-
-  // 화면 꺼짐(절전) 막기
+  addEventListener(MOVE, () => {
+    document.body.classList.remove("idle");
+    clearTimeout(idleT);
+    idleT = setTimeout(() => document.body.classList.add("idle"), 3e3);
+  });
+  document.body.classList.add("idle");
   let wakeLock = null;
-  async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
-
-  /* ---------- 관리자 미리보기 ---------- */
-  if (PREVIEW) {
-    document.body.classList.remove('idle');
-    $('#tap-zone').remove();
-    addEventListener('message', (e) => {
-      if (e.origin !== location.origin) return;
-      const d = e.data || {};
-      if (d.type === 'channel') { forcedSleepPreview = !!d.sleepPreview; apply(d.channel); }
-      if (d.type === 'goto') {
-        const s = (channel?.slides || []).find((x) => x.id === d.id);
-        if (s && !sleeping) { clearTimers(); show(s); }
+  function keepAwake() {
+    return __async(this, null, function* () {
+      var _a;
+      try {
+        wakeLock = yield (_a = navigator.wakeLock) == null ? void 0 : _a.request("screen");
+      } catch (e) {
       }
     });
-    parent.postMessage({ type: 'preview-ready' }, location.origin);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") keepAwake();
+  });
+  if (PREVIEW) {
+    document.body.classList.remove("idle");
+    $("#tap-zone").remove();
+    addEventListener("message", (e) => {
+      if (e.origin !== location.origin) return;
+      const d = e.data || {};
+      if (d.type === "channel") {
+        forcedSleepPreview = !!d.sleepPreview;
+        apply(d.channel);
+      }
+      if (d.type === "goto") {
+        const s = ((channel == null ? void 0 : channel.slides) || []).find((x) => x.id === d.id);
+        if (s && !sleeping) {
+          clearTimers();
+          show(s);
+        }
+      }
+    });
+    parent.postMessage({ type: "preview-ready" }, location.origin);
     return;
   }
-
-  /* ---------- 시작 ---------- */
-  if (!code) { showSetup(); return; }
+  if (!code) {
+    showSetup();
+    return;
+  }
   try {
-    const cached = JSON.parse(localStorage.getItem(cacheKey()) || 'null');
+    const cached = JSON.parse(localStorage.getItem(cacheKey()) || "null");
     if (cached) apply(cached);
-  } catch {}
+  } catch (e) {
+  }
   poll();
   setInterval(poll, POLL_MS);
-  setTimeout(ping, 5000);
+  setTimeout(ping, 5e3);
   setInterval(ping, PING_MS);
   keepAwake();
-  if (!document.fullscreenElement) hint('화면을 한 번 누르면 전체 화면이 돼요', 8000);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (!document.fullscreenElement) hint("\uD654\uBA74\uC744 \uD55C \uBC88 \uB204\uB974\uBA74 \uC804\uCCB4 \uD654\uBA74\uC774 \uB3FC\uC694", 8e3);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {
+  });
 })();

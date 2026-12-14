@@ -1,106 +1,132 @@
-// 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
-(function (g) {
-  const APP_VERSION = '1.1.0';
-
+// 자동으로 만든 파일입니다. 고칠 때는 src-tv/shared.js를 고친 뒤 npm run build:tv
+var __defProp = Object.defineProperty;
+var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __propIsEnum = Object.prototype.propertyIsEnumerable;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __spreadValues = (a, b) => {
+  for (var prop in b || (b = {}))
+    if (__hasOwnProp.call(b, prop))
+      __defNormalProp(a, prop, b[prop]);
+  if (__getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(b)) {
+      if (__propIsEnum.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    }
+  return a;
+};
+(function(g) {
+  const APP_VERSION = "1.1.1";
   const DEFAULTS = {
-    interval: 10,            // 사진 한 장 보여 주는 시간(초)
-    transition: 'fade',      // fade | slide | zoom | none
+    interval: 10,
+    // 사진 한 장 보여 주는 시간(초)
+    transition: "fade",
+    // fade | slide | zoom | none
     transitionSec: 1,
-    fit: 'contain',          // contain(전체 보이기) | cover(꽉 채우기)
-    fitBg: 'blur',           // 전체 보이기일 때 남는 여백: blur | color
-    bgColor: '#000000',
+    fit: "contain",
+    // contain(전체 보이기) | cover(꽉 채우기)
+    fitBg: "blur",
+    // 전체 보이기일 때 남는 여백: blur | color
+    bgColor: "#000000",
     shuffle: false,
-    margin: 3,               // 화면 가장자리 여백(%) — TV가 가장자리를 자르면 늘리기
+    margin: 3,
+    // 화면 가장자리 여백(%) — TV가 가장자리를 자르면 늘리기
     video: { sound: false, volume: 70 },
-    clock: { show: true, pos: 'tr', size: 72, h24: false, seconds: false, date: true, color: '#ffffff', box: true, boxOpacity: 40 },
-    weather: { show: false, pos: 'tr', size: 40, place: '대전', lat: 36.3504, lon: 127.3845, color: '#ffffff', box: true, boxOpacity: 40, minmax: true },
-    ticker: { show: false, text: '', mode: 'scroll', pos: 'bottom', align: 'center', speed: 3, size: 46, color: '#ffffff', bg: '#16325c', bgOpacity: 85 },
-    logo: { show: false, key: null, w: 0, h: 0, pos: 'tl', size: 240, opacity: 100 },
-    sleep: { enabled: false, days: [1, 2, 3, 4, 5], on: '07:30', off: '18:30', mode: 'black', imageKey: null, clock: true },
+    clock: { show: true, pos: "tr", size: 72, h24: false, seconds: false, date: true, color: "#ffffff", box: true, boxOpacity: 40 },
+    weather: { show: false, pos: "tr", size: 40, place: "\uB300\uC804", lat: 36.3504, lon: 127.3845, color: "#ffffff", box: true, boxOpacity: 40, minmax: true },
+    ticker: { show: false, text: "", mode: "scroll", pos: "bottom", align: "center", speed: 3, size: 46, color: "#ffffff", bg: "#16325c", bgOpacity: 85 },
+    logo: { show: false, key: null, w: 0, h: 0, pos: "tl", size: 240, opacity: 100 },
+    sleep: { enabled: false, days: [1, 2, 3, 4, 5], on: "07:30", off: "18:30", mode: "black", imageKey: null, clock: true }
   };
-
   const POSITIONS = [
-    ['tl', '왼쪽 위'], ['tc', '가운데 위'], ['tr', '오른쪽 위'],
-    ['ml', '왼쪽 가운데'], ['mc', '정가운데'], ['mr', '오른쪽 가운데'],
-    ['bl', '왼쪽 아래'], ['bc', '가운데 아래'], ['br', '오른쪽 아래'],
+    ["tl", "\uC67C\uCABD \uC704"],
+    ["tc", "\uAC00\uC6B4\uB370 \uC704"],
+    ["tr", "\uC624\uB978\uCABD \uC704"],
+    ["ml", "\uC67C\uCABD \uAC00\uC6B4\uB370"],
+    ["mc", "\uC815\uAC00\uC6B4\uB370"],
+    ["mr", "\uC624\uB978\uCABD \uAC00\uC6B4\uB370"],
+    ["bl", "\uC67C\uCABD \uC544\uB798"],
+    ["bc", "\uAC00\uC6B4\uB370 \uC544\uB798"],
+    ["br", "\uC624\uB978\uCABD \uC544\uB798"]
   ];
-
   const CITIES = [
-    ['대전', 36.3504, 127.3845], ['세종', 36.4801, 127.2890], ['서울', 37.5665, 126.9780], ['인천', 37.4563, 126.7052],
-    ['수원', 37.2636, 127.0286], ['청주', 36.6424, 127.4890], ['천안', 36.8151, 127.1139], ['공주', 36.4465, 127.1190],
-    ['논산', 36.1872, 127.0987], ['대구', 35.8714, 128.6014], ['부산', 35.1796, 129.0756], ['울산', 35.5384, 129.3114],
-    ['광주', 35.1595, 126.8526], ['전주', 35.8242, 127.1480], ['강릉', 37.7519, 128.8761], ['춘천', 37.8813, 127.7298],
-    ['제주', 33.4996, 126.5312],
+    ["\uB300\uC804", 36.3504, 127.3845],
+    ["\uC138\uC885", 36.4801, 127.289],
+    ["\uC11C\uC6B8", 37.5665, 126.978],
+    ["\uC778\uCC9C", 37.4563, 126.7052],
+    ["\uC218\uC6D0", 37.2636, 127.0286],
+    ["\uCCAD\uC8FC", 36.6424, 127.489],
+    ["\uCC9C\uC548", 36.8151, 127.1139],
+    ["\uACF5\uC8FC", 36.4465, 127.119],
+    ["\uB17C\uC0B0", 36.1872, 127.0987],
+    ["\uB300\uAD6C", 35.8714, 128.6014],
+    ["\uBD80\uC0B0", 35.1796, 129.0756],
+    ["\uC6B8\uC0B0", 35.5384, 129.3114],
+    ["\uAD11\uC8FC", 35.1595, 126.8526],
+    ["\uC804\uC8FC", 35.8242, 127.148],
+    ["\uAC15\uB989", 37.7519, 128.8761],
+    ["\uCD98\uCC9C", 37.8813, 127.7298],
+    ["\uC81C\uC8FC", 33.4996, 126.5312]
   ];
-
-  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
   function merge(base, over) {
-    const out = Array.isArray(base) ? base.slice() : { ...base };
+    const out = Array.isArray(base) ? base.slice() : __spreadValues({}, base);
     if (!isObj(over)) return out;
     for (const k of Object.keys(over)) {
       if (isObj(base[k]) && isObj(over[k])) out[k] = merge(base[k], over[k]);
-      else if (over[k] !== undefined) out[k] = over[k];
+      else if (over[k] !== void 0) out[k] = over[k];
     }
     return out;
   }
-  const settingsOf = (ch) => merge(DEFAULTS, ch?.settings || {});
-
-  const pad = (n) => String(n).padStart(2, '0');
-  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const DAY = ['일', '월', '화', '수', '목', '금', '토'];
-
-  // 시간 구간 안인가 (끝 시각이 시작보다 이르면 자정을 넘는 구간)
+  const settingsOf = (ch) => merge(DEFAULTS, (ch == null ? void 0 : ch.settings) || {});
+  const pad = (n) => (n < 10 ? "0" : "") + n;
+  const ymd = (d) => "".concat(d.getFullYear(), "-").concat(pad(d.getMonth() + 1), "-").concat(pad(d.getDate()));
+  const hm = (d) => "".concat(pad(d.getHours()), ":").concat(pad(d.getMinutes()));
+  const DAY = ["\uC77C", "\uC6D4", "\uD654", "\uC218", "\uBAA9", "\uAE08", "\uD1A0"];
   function inTime(now, start, end) {
     if (!start && !end) return true;
-    const t = hm(now), s = start || '00:00', e = end || '24:00';
+    const t = hm(now), s = start || "00:00", e = end || "24:00";
     return s <= e ? t >= s && t < e : t >= s || t < e;
   }
-
-  // 슬라이드 상태: playing | off | waiting(기간 전) | ended(기간 끝) | notToday | notNow
-  function slideStatus(s, now = new Date()) {
-    if (s.enabled === false) return { code: 'off', label: '꺼 둠' };
+  function slideStatus(s, now = /* @__PURE__ */ new Date()) {
+    if (s.enabled === false) return { code: "off", label: "\uAEBC \uB460" };
     const sc = s.schedule || {};
     const today = ymd(now);
-    if (sc.to && today > sc.to) return { code: 'ended', label: '기간 끝남' };
-    if (sc.from && today < sc.from) return { code: 'waiting', label: `${Number(sc.from.slice(5, 7))}/${Number(sc.from.slice(8))}부터` };
-    if (sc.days && sc.days.length && sc.days.length < 7 && !sc.days.includes(now.getDay())) return { code: 'notToday', label: '오늘은 쉼' };
-    if (!inTime(now, sc.start, sc.end)) return { code: 'notNow', label: `${sc.start || '00:00'}~${sc.end || '24:00'}` };
-    return { code: 'playing', label: '재생 중' };
+    if (sc.to && today > sc.to) return { code: "ended", label: "\uAE30\uAC04 \uB05D\uB0A8" };
+    if (sc.from && today < sc.from) return { code: "waiting", label: "".concat(Number(sc.from.slice(5, 7)), "/").concat(Number(sc.from.slice(8)), "\uBD80\uD130") };
+    if (sc.days && sc.days.length && sc.days.length < 7 && !sc.days.includes(now.getDay())) return { code: "notToday", label: "\uC624\uB298\uC740 \uC27C" };
+    if (!inTime(now, sc.start, sc.end)) return { code: "notNow", label: "".concat(sc.start || "00:00", "~").concat(sc.end || "24:00") };
+    return { code: "playing", label: "\uC7AC\uC0DD \uC911" };
   }
-  const isPlayable = (s, now) => slideStatus(s, now).code === 'playing';
-
+  const isPlayable = (s, now) => slideStatus(s, now).code === "playing";
   function scheduleText(sc) {
-    if (!sc) return '';
+    if (!sc) return "";
     const parts = [];
-    const md = (x) => `${Number(x.slice(5, 7))}/${Number(x.slice(8))}`;
-    if (sc.from || sc.to) parts.push(`${sc.from ? md(sc.from) : ''}~${sc.to ? md(sc.to) : ''}`);
+    const md = (x) => "".concat(Number(x.slice(5, 7)), "/").concat(Number(x.slice(8)));
+    if (sc.from || sc.to) parts.push("".concat(sc.from ? md(sc.from) : "", "~").concat(sc.to ? md(sc.to) : ""));
     if (sc.days && sc.days.length && sc.days.length < 7) {
       const d = sc.days.slice().sort();
-      parts.push(d.join() === '1,2,3,4,5' ? '평일' : d.join() === '0,6' ? '주말' : d.map((x) => DAY[x]).join(''));
+      parts.push(d.join() === "1,2,3,4,5" ? "\uD3C9\uC77C" : d.join() === "0,6" ? "\uC8FC\uB9D0" : d.map((x) => DAY[x]).join(""));
     }
-    if (sc.start || sc.end) parts.push(`${sc.start || '00:00'}~${sc.end || '24:00'}`);
-    return parts.join(' · ');
+    if (sc.start || sc.end) parts.push("".concat(sc.start || "00:00", "~").concat(sc.end || "24:00"));
+    return parts.join(" \xB7 ");
   }
-
-  // 지금 TV가 꺼짐 시간인가
-  function isSleeping(sl, now = new Date()) {
+  function isSleeping(sl, now = /* @__PURE__ */ new Date()) {
     if (!sl || !sl.enabled) return false;
     if (!(sl.days || []).includes(now.getDay())) return true;
     return !inTime(now, sl.on, sl.off);
   }
-
   function weatherInfo(code, isDay = 1) {
     const c = Number(code);
-    if (c === 0) return { text: '맑음', icon: isDay ? 'sun' : 'moon' };
-    if (c === 1 || c === 2) return { text: '구름 조금', icon: isDay ? 'sunCloud' : 'cloud' };
-    if (c === 3) return { text: '흐림', icon: 'cloud' };
-    if (c === 45 || c === 48) return { text: '안개', icon: 'fog' };
-    if (c >= 51 && c <= 57) return { text: '이슬비', icon: 'rain' };
-    if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return { text: '비', icon: 'rain' };
-    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return { text: '눈', icon: 'snow' };
-    if (c >= 95) return { text: '뇌우', icon: 'storm' };
-    return { text: '', icon: 'cloud' };
+    if (c === 0) return { text: "\uB9D1\uC74C", icon: isDay ? "sun" : "moon" };
+    if (c === 1 || c === 2) return { text: "\uAD6C\uB984 \uC870\uAE08", icon: isDay ? "sunCloud" : "cloud" };
+    if (c === 3) return { text: "\uD750\uB9BC", icon: "cloud" };
+    if (c === 45 || c === 48) return { text: "\uC548\uAC1C", icon: "fog" };
+    if (c >= 51 && c <= 57) return { text: "\uC774\uC2AC\uBE44", icon: "rain" };
+    if (c >= 61 && c <= 67 || c >= 80 && c <= 82) return { text: "\uBE44", icon: "rain" };
+    if (c >= 71 && c <= 77 || c === 85 || c === 86) return { text: "\uB208", icon: "snow" };
+    if (c >= 95) return { text: "\uB1CC\uC6B0", icon: "storm" };
+    return { text: "", icon: "cloud" };
   }
   const WICON = {
     sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
@@ -110,26 +136,25 @@
     fog: '<path d="M4 9h16M3 13h18M5 17h14"/>',
     rain: '<path d="M7 15h10.5a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
     snow: '<path d="M7 14h10.5a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 14z"/><path d="M8 18h.01M12 20h.01M16 18h.01M10 22h.01M14 22h.01"/>',
-    storm: '<path d="M7 15h10.5a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15z"/><path d="M12 15l-2 4h3l-2 4"/>',
+    storm: '<path d="M7 15h10.5a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15z"/><path d="M12 15l-2 4h3l-2 4"/>'
   };
-  const weatherSvg = (name) =>
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${WICON[name] || WICON.cloud}</svg>`;
-
+  const weatherSvg = (name) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'.concat(WICON[name] || WICON.cloud, "</svg>");
   function clockText(now, st) {
     let h = now.getHours();
     const m = pad(now.getMinutes()), s = pad(now.getSeconds());
-    let ampm = '';
-    if (!st.h24) { ampm = h < 12 ? '오전' : '오후'; h = h % 12 || 12; }
-    const time = `${st.h24 ? pad(h) : h}:${m}${st.seconds ? ':' + s : ''}`;
-    const date = `${now.getMonth() + 1}월 ${now.getDate()}일 (${DAY[now.getDay()]})`;
+    let ampm = "";
+    if (!st.h24) {
+      ampm = h < 12 ? "\uC624\uC804" : "\uC624\uD6C4";
+      h = h % 12 || 12;
+    }
+    const time = "".concat(st.h24 ? pad(h) : h, ":").concat(m).concat(st.seconds ? ":" + s : "");
+    const date = "".concat(now.getMonth() + 1, "\uC6D4 ").concat(now.getDate(), "\uC77C (").concat(DAY[now.getDay()], ")");
     return { ampm, time, date };
   }
-
   function hexA(hex, opacityPct) {
-    const h = (hex || '#000000').replace('#', '');
-    const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16) || 0;
-    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(100, opacityPct)) / 100})`;
+    const h = (hex || "#000000").replace("#", "");
+    const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16) || 0;
+    return "rgba(".concat(n >> 16 & 255, ",").concat(n >> 8 & 255, ",").concat(n & 255, ",").concat(Math.max(0, Math.min(100, opacityPct)) / 100, ")");
   }
-
   g.Signage = { APP_VERSION, DEFAULTS, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

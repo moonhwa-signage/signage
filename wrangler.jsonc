@@ -10,7 +10,7 @@
   // 설정·사진·영상을 저장하는 KV 공간
   // ↓ 설치 안내서 2단계에서 복사한 KV ID를 따옴표 안에 붙여 넣으세요 (32자리 영문·숫자)
   "kv_namespaces": [
-    { "binding": "KV", "id": "여기에_KV_ID_붙여넣기" }
+    { "binding": "KV", "id": "e43a3cb8081c467f8aff592f4a2dc53d" }
   ],
   // 대시보드에서 넣은 ADMIN_PASSWORD가 배포 때 지워지지 않게 유지
   "keep_vars": true
