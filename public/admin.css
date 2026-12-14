@@ -262,6 +262,8 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wr
 }
 @media (max-width: 640px) {
   .pc-only { display: none; }
+  .card-head h2 { flex-wrap: wrap; row-gap: 2px; }
+  .card-head h2 .sub { flex-basis: 100%; }
   body { font-size: 16px; }
   .top { padding: 8px 12px; gap: 8px; }
   .brand .brand-name { display: none; }
