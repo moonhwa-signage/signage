@@ -48,6 +48,11 @@
 2. 목록에 생긴 `signage`의 **ID**(영문·숫자 32자리)를 `wrangler.jsonc`의 `"id"`에 넣습니다.
    - ✅ 현재 저장소에는 `e43a3cb8081c467f8aff592f4a2dc53d`가 들어가 있습니다. 다른 계정에 새로 설치할 때만 바꾸세요.
 
+> **다른 학교에서 이 저장소를 Fork해 쓰는 경우**
+> `wrangler.jsonc`에 들어 있는 KV ID는 **원래 만든 사람의 Cloudflare 계정 것**이라, 그대로 배포하면 “KV namespace를 찾을 수 없음” 오류로 실패합니다.
+> 내 계정에서 KV를 만든 뒤, **내 저장소(Fork)의 `wrangler.jsonc`에서 `"id"` 한 줄만** 내 ID로 바꿔 저장하면 됩니다.
+> 나중에 원본이 업데이트되어 GitHub에서 **Sync fork**를 눌러도, 원본이 이 줄을 바꾸지 않는 한 내 ID는 그대로 유지됩니다.
+
 ### 3단계. Worker 만들기
 1. **Workers & Pages → Create(만들기) → Import a repository(Git 저장소 가져오기)**
 2. GitHub 연결 → `signage` 선택 → 배포
