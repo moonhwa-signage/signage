@@ -120,7 +120,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   }
   function apply(ch) {
     channel = PREVIEW ? ch : S.forDevice(ch, deviceId());
-    st = S.settingsOf(ch);
+    st = S.settingsOf(channel);
     stage.style.setProperty("--bg", st.bgColor);
     stage.style.setProperty("--t", (st.transition === "none" ? 0 : st.transitionSec) + "s");
     stage.style.setProperty("--mx", W * st.margin / 100 + "px");

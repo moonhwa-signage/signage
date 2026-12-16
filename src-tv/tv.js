@@ -97,7 +97,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   /* ---------- 받은 설정 적용 ---------- */
   function apply(ch) {
     channel = PREVIEW ? ch : S.forDevice(ch, deviceId()); // 이 TV만 따로 고른 세트가 있으면 반영
-    st = S.settingsOf(ch);
+    st = S.settingsOf(channel); // TV별 문구까지 반영된 설정
     stage.style.setProperty('--bg', st.bgColor);
     stage.style.setProperty('--t', (st.transition === 'none' ? 0 : st.transitionSec) + 's');
     stage.style.setProperty('--mx', (W * st.margin) / 100 + 'px');

@@ -1244,6 +1244,7 @@
   function tickerItems(st) {
     if (!Array.isArray(st.ticker.items)) st.ticker.items = String(st.ticker.text || '').split('\n').map((x) => x.trim()).filter(Boolean).map((text) => ({ text, on: true }));
     if (!st.ticker.items.length) st.ticker.items.push({ text: '', on: true });
+    st.ticker.items.forEach((x) => { if (!x.id) x.id = 'tk-' + uid(); }); // TV별 문구 고르기에 씀
     return st.ticker.items;
   }
   const syncTickerText = (st) => (st.ticker.text = S.tickerLines(st.ticker).join('\n'));
@@ -1259,7 +1260,7 @@
     }));
     $$('[data-tkup]', p).forEach((b) => (b.onclick = () => { const i = idx(b), it = tickerItems(st); [it[i - 1], it[i]] = [it[i], it[i - 1]]; syncTickerText(st); changed({ render: true }); }));
     const add = p.querySelector('[data-tkadd]');
-    if (add) add.onclick = () => { tickerItems(st).push({ text: '', on: true }); changed({ render: true }); setTimeout(() => { const l = $$('[data-tktext]', p); l[l.length - 1]?.focus(); }, 30); };
+    if (add) add.onclick = () => { tickerItems(st).push({ id: 'tk-' + uid(), text: '', on: true }); changed({ render: true }); setTimeout(() => { const l = $$('[data-tktext]', p); l[l.length - 1]?.focus(); }, 30); };
   }
 
   function renderLook(p) {
@@ -1528,6 +1529,22 @@
                ${picked.length ? `<p class="note">이 TV는 슬라이드 탭의 세트 켜기/끄기와 상관없이 <b>${picked.map((x) => esc(x.name)).join(', ')}</b>만 보여 줘요.</p>` : `<p class="note warn">${ic('warn')} 고른 세트가 없어서 이 TV에는 아무것도 나오지 않아요.</p>`}`
             : `<p class="note">지금 켜진 세트: <b>${onNames.length ? onNames.map(esc).join(', ') : '없음'}</b> <span class="muted">(슬라이드 탭에서 켜고 끄는 대로 따라가요)</span></p>`}
         </div>
+        ${(() => {
+          const items = tickerItems(ch.settings).filter((x) => String(x.text || '').trim());
+          const tkCustom = Array.isArray(cfg.tk);
+          const onTk = items.filter((x) => x.on !== false);
+          return `<div class="dev-sets">
+          <span class="lbl">보여 줄 문구</span>
+          <div class="seg" role="group">
+            <button type="button" data-tkmode="default" aria-pressed="${!tkCustom}">화면 공통 설정 따르기</button>
+            <button type="button" data-tkmode="custom" aria-pressed="${tkCustom}">이 TV만 따로 고르기</button>
+          </div>
+          ${!items.length ? `<p class="note">아직 한 줄 문구가 없어요. [화면 꾸미기 → 한 줄 문구]에서 넣어 주세요.</p>`
+            : tkCustom ? `<div class="dev-checks">${items.map((x) => `<label class="chk set-chk ${cfg.tk.includes(x.id) ? 'on' : ''}"><input type="checkbox" data-devtk="${x.id}" ${cfg.tk.includes(x.id) ? 'checked' : ''}> ${esc(x.text.length > 24 ? x.text.slice(0, 24) + '…' : x.text)}</label>`).join('')}</div>
+               ${cfg.tk.length ? '' : `<p class="note">고른 문구가 없어서 이 TV에는 한 줄 문구 띠가 나오지 않아요.</p>`}`
+            : `<p class="note">지금 켜진 문구 ${onTk.length}개 <span class="muted">(화면 꾸미기에서 켜고 끄는 대로 따라가요)</span></p>`}
+          </div>`;
+        })()}
       </div>`;
     }).join('');
     const devOf = (el) => el.closest('[data-dev]').dataset.dev;
@@ -1547,6 +1564,22 @@
       const pick = new Set(c.sets || []);
       cb.checked ? pick.add(cb.dataset.devset) : pick.delete(cb.dataset.devset);
       c.sets = ch.sets.map((x) => x.id).filter((x) => pick.has(x)); // 세트 순서대로
+      changed(); drawDevices();
+      if (previewDevice === id) pushPreview(true);
+      toast('저장했어요. 이 TV에는 1~2분 안에 반영돼요.');
+    }));
+    $$('[data-tkmode]', box).forEach((b) => (b.onclick = () => {
+      const id = devOf(b), c = devCfg(ch, id);
+      if (b.dataset.tkmode === 'custom') { if (!Array.isArray(c.tk)) c.tk = tickerItems(ch.settings).filter((x) => x.on !== false && String(x.text || '').trim()).map((x) => x.id); }
+      else delete c.tk;
+      changed(); drawDevices();
+      if (previewDevice === id) pushPreview(true);
+    }));
+    $$('[data-devtk]', box).forEach((cb) => (cb.onchange = () => {
+      const id = devOf(cb), c = devCfg(ch, id);
+      const pick = new Set(c.tk || []);
+      cb.checked ? pick.add(cb.dataset.devtk) : pick.delete(cb.dataset.devtk);
+      c.tk = tickerItems(ch.settings).map((x) => x.id).filter((x) => pick.has(x));
       changed(); drawDevices();
       if (previewDevice === id) pushPreview(true);
       toast('저장했어요. 이 TV에는 1~2분 안에 반영돼요.');

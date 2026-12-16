@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.6.0";
+  const APP_VERSION = "1.6.1";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -102,9 +102,16 @@ var __spreadValues = (a, b) => {
     return d && Array.isArray(d.sets) ? d.sets : null;
   }
   function forDevice(ch, deviceId) {
+    if (!ch) return ch;
     const pick = deviceSets(ch, deviceId);
-    if (!pick || !ch) return ch;
-    return Object.assign({}, ch, { sets: setsOf(ch).map((x) => Object.assign({}, x, { on: pick.indexOf(x.id) >= 0 })) });
+    let out = pick ? Object.assign({}, ch, { sets: setsOf(ch).map((x) => Object.assign({}, x, { on: pick.indexOf(x.id) >= 0 })) }) : ch;
+    const d = ch.devices && deviceId ? ch.devices[deviceId] : null;
+    const tk = out.settings && out.settings.ticker;
+    if (d && Array.isArray(d.tk) && tk && Array.isArray(tk.items)) {
+      const items = tk.items.map((x) => Object.assign({}, x, { on: d.tk.indexOf(x.id) >= 0 }));
+      out = Object.assign({}, out, { settings: Object.assign({}, out.settings, { ticker: Object.assign({}, tk, { items }) }) });
+    }
+    return out;
   }
   function orderedSlides(ch) {
     const out = [];

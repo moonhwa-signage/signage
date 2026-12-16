@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.6.0';
+  const APP_VERSION = '1.6.1';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -74,9 +74,17 @@
     return d && Array.isArray(d.sets) ? d.sets : null;
   }
   function forDevice(ch, deviceId) {
+    if (!ch) return ch;
     const pick = deviceSets(ch, deviceId);
-    if (!pick || !ch) return ch;
-    return Object.assign({}, ch, { sets: setsOf(ch).map((x) => Object.assign({}, x, { on: pick.indexOf(x.id) >= 0 })) });
+    let out = pick ? Object.assign({}, ch, { sets: setsOf(ch).map((x) => Object.assign({}, x, { on: pick.indexOf(x.id) >= 0 })) }) : ch;
+    // TV별 한 줄 문구: devices[기기ID].tk 가 배열이면 그 문구(id)만 켬
+    const d = ch.devices && deviceId ? ch.devices[deviceId] : null;
+    const tk = out.settings && out.settings.ticker;
+    if (d && Array.isArray(d.tk) && tk && Array.isArray(tk.items)) {
+      const items = tk.items.map((x) => Object.assign({}, x, { on: d.tk.indexOf(x.id) >= 0 }));
+      out = Object.assign({}, out, { settings: Object.assign({}, out.settings, { ticker: Object.assign({}, tk, { items: items }) }) });
+    }
+    return out;
   }
 
   // 세트 순서 → 세트 안 슬라이드 순서
