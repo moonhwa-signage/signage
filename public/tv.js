@@ -56,7 +56,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   }
   addEventListener("resize", fit);
   fit();
-  const netUrl = (key) => "/media/" + key;
+  const netUrl = (key) => /^(\/|blob:|data:)/.test(key) ? key : "/media/" + key;
   function mediaUrl(key) {
     return __async(this, null, function* () {
       if (!key) return "";
@@ -568,9 +568,25 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     return myId;
   }
   const cacheKey = () => "sg-data:" + code;
+  const isDemo = (c) => /^DEMO0[12]$/.test(c || "");
+  function demoChannel(c) {
+    return __async(this, null, function* () {
+      const st2 = yield (yield fetch("/demo/state.json", { cache: "no-store" })).json();
+      const ch = st2.channels.filter((x) => x.code === c)[0];
+      const on = ch.onSets || [];
+      return Object.assign({}, ch, { sets: st2.library.sets.map((x) => ({ id: x.id, name: x.name, on: on.indexOf(x.id) >= 0 })), slides: st2.library.slides });
+    });
+  }
   function poll() {
     return __async(this, null, function* () {
       if (!code) return;
+      if (isDemo(code)) {
+        if (!channel) try {
+          apply(yield demoChannel(code));
+        } catch (e) {
+        }
+        return;
+      }
       try {
         const r = yield fetch("/api/play/" + code, { headers: etag ? { "if-none-match": etag } : {}, cache: "no-store" });
         if (r.status === 304) return;
@@ -595,7 +611,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   function ping() {
     return __async(this, null, function* () {
       var _a;
-      if (!code || PREVIEW) return;
+      if (!code || PREVIEW || isDemo(code)) return;
       const id = deviceId();
       fetch("/api/ping/" + code, {
         method: "POST",
@@ -620,6 +636,14 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       return;
     }
     $("#setupErr").textContent = "\uD655\uC778\uD558\uB294 \uC911\u2026";
+    if (isDemo(v)) {
+      try {
+        localStorage.setItem("sg-code", v);
+      } catch (e2) {
+      }
+      location.replace("/tv?c=" + v);
+      return;
+    }
     try {
       const r = yield fetch("/api/play/" + v, { cache: "no-store" });
       if (!r.ok) {

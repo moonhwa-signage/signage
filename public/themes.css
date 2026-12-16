@@ -167,7 +167,7 @@ html[data-theme="schoolzone"] .set-head { background: #fafaf7; border-radius: 14
 html[data-theme="schoolzone"] .set-name { font-size: 18px; font-weight: 800; }
 html[data-theme="schoolzone"] .drop { border: 3px dashed #141414; background: #fffdf0; border-radius: 14px; }
 html[data-theme="schoolzone"] .drop .big-ic svg { color: #141414; }
-html[data-theme="schoolzone"] .seg { border: 2px solid #141414; border-radius: 12px; }
+html[data-theme="schoolzone"] .seg { border: 2px solid #141414; border-radius: 12px; --seg-line: #141414; }
 html[data-theme="schoolzone"] .seg button { font-size: 15px; min-height: 44px; border-color: #141414; }
 html[data-theme="schoolzone"] .seg button[aria-pressed="true"] { background: #141414; color: var(--zone); }
 html[data-theme="schoolzone"] .s-check input, html[data-theme="schoolzone"] .set-all input { width: 24px; height: 24px; accent-color: #141414; }

@@ -43,7 +43,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   fit();
 
   /* ---------- 미디어 주소 (받아 둔 파일이 있으면 그것 사용 → 인터넷이 끊겨도 재생) ---------- */
-  const netUrl = (key) => '/media/' + key;
+  const netUrl = (key) => (/^(\/|blob:|data:)/.test(key) ? key : '/media/' + key); // 체험용 예시 파일(/demo/…)·체험 중 올린 파일(blob:)은 그대로
   async function mediaUrl(key) {
     if (!key) return '';
     if (blobUrls.has(key)) return blobUrls.get(key);
@@ -455,8 +455,17 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
 
   /* ---------- 서버에서 받기 ---------- */
   const cacheKey = () => 'sg-data:' + code;
+  // 체험용 화면 코드(DEMO01·DEMO02): 서버 대신 예시 자료(/demo/state.json)를 보여 줌
+  const isDemo = (c) => /^DEMO0[12]$/.test(c || '');
+  async function demoChannel(c) {
+    const st = await (await fetch('/demo/state.json', { cache: 'no-store' })).json();
+    const ch = st.channels.filter((x) => x.code === c)[0];
+    const on = ch.onSets || [];
+    return Object.assign({}, ch, { sets: st.library.sets.map((x) => ({ id: x.id, name: x.name, on: on.indexOf(x.id) >= 0 })), slides: st.library.slides });
+  }
   async function poll() {
     if (!code) return;
+    if (isDemo(code)) { if (!channel) try { apply(await demoChannel(code)); } catch {} return; }
     try {
       const r = await fetch('/api/play/' + code, { headers: etag ? { 'if-none-match': etag } : {}, cache: 'no-store' });
       if (r.status === 304) return;
@@ -474,7 +483,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     } catch { /* 인터넷이 끊김 → 받아 둔 내용으로 계속 재생 */ }
   }
   async function ping() {
-    if (!code || PREVIEW) return;
+    if (!code || PREVIEW || isDemo(code)) return;
     const id = deviceId();
     fetch('/api/ping/' + code, {
       method: 'POST', headers: { 'content-type': 'application/json' },
@@ -495,6 +504,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     const v = $('#codeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (v.length < 4) { $('#setupErr').textContent = '코드를 끝까지 넣어 주세요.'; return; }
     $('#setupErr').textContent = '확인하는 중…';
+    if (isDemo(v)) { try { localStorage.setItem('sg-code', v); } catch {} location.replace('/tv?c=' + v); return; }
     try {
       const r = await fetch('/api/play/' + v, { cache: 'no-store' });
       if (!r.ok) { $('#setupErr').textContent = (await r.json().catch(() => ({}))).error || '연결하지 못했어요.'; return; }

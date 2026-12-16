@@ -11,7 +11,7 @@
 //   meta:<파일키>              파일 정보(크기·종류·조각 수)
 //   chunk:<파일키>:<n>         파일 조각(최대 20MB)
 
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7.0';
 const CHUNK_MAX = 25 * 1024 * 1024 - 1024; // KV 값 최대 25MiB
 const BACKUP_DAYS = 16;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;

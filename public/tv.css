@@ -92,3 +92,4 @@ body.idle { cursor: none; }
 #setupForm button:focus { outline: 4px solid #fff; outline-offset: 2px; }
 .setup-err { color: #ff9b9b !important; min-height: 1.6em; margin: 16px 0 0 !important; }
 .setup-sub { font-size: 15px !important; color: #8fa3c0 !important; margin-top: 8px !important; }
+.setup-credit { font-size: 14px !important; color: #6f84a3 !important; margin: 40px 0 0 !important; }

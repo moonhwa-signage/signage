@@ -363,3 +363,27 @@ body.dragging-slides * { cursor: grabbing !important; }
 .tk-item.off [data-tktext] { opacity: .5; text-decoration: line-through; }
 .tk-list > .btn { justify-self: start; }
 .icon-btn:disabled { opacity: .3; cursor: default; }
+
+/* ---------- 버튼 묶음(서서히/밀어내기…): 내용만큼만 차지하고, 줄이 바뀌면 칸을 꽉 채움 ---------- */
+.seg { --seg-line: var(--line); display: inline-flex; flex-wrap: wrap; justify-self: start; align-self: center; width: auto; max-width: 100%; }
+.seg button { flex: 1 1 auto; border-right: 0 !important; box-shadow: 1px 0 0 var(--seg-line), 0 1px 0 var(--seg-line); }
+
+/* ---------- 로그인 화면: 체험·설명서 ---------- */
+.login { flex-direction: column; }
+.login-more { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.login-or { font-size: 13px; color: var(--ink-3); }
+.login-more .btn { width: 100%; text-decoration: none; justify-content: center; }
+.login-foot { margin-top: 18px; }
+
+/* ---------- 체험 모드 안내 띠 ---------- */
+.demo-bar { margin: 12px 20px 0; padding: 10px 16px; border-radius: var(--r); background: #fff4c2; color: #5a4300; border: 1px solid #f0d77a; font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.demo-bar a { margin-left: auto; color: #5a4300; font-weight: 700; }
+@media (max-width: 760px) { .demo-bar { margin: 10px 12px 0; } .demo-bar a { margin-left: 0; } }
+
+/* ---------- 아래쪽 제작자·문의 ---------- */
+.foot { flex-wrap: wrap; text-align: center; line-height: 1.6; }
+.credit-line a { color: inherit; font-weight: 600; }
+.credit-line .sep::before { content: ""; display: inline-block; width: 1px; height: 11px; background: currentColor; opacity: .4; margin: 0 10px; vertical-align: -1px; }
+.top-right a.btn { text-decoration: none; }
+
+.login-box .form-err:empty { display: none; }

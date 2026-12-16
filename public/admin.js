@@ -2,7 +2,11 @@
 (() => {
   const S = window.Signage;
   // 화면 아래에 보일 제작자·문의처 (비워 두면 표시 안 함). 예: '제작 ○○초 ○○○ · 문의 abc@korea.kr'
-  const CREDIT = '';
+  // 체험 모드(/?demo=1): 비밀번호 없이 예시 자료로 써 보기. 서버에는 아무것도 저장하지 않음
+  const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+  // 파일 주소: 체험용 예시 파일(/demo/…)이나 체험 중 올린 파일(blob:)은 그대로, 나머지는 서버 파일
+  const mediaSrc = (k) => (/^(\/|blob:|data:)/.test(k || '') ? k : '/media/' + k);
+  const remember = (k, v) => { if (!DEMO) try { localStorage.setItem(k, v); } catch {} };
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -39,6 +43,7 @@
   /* ================= 서버 통신 ================= */
   let token = localStorage.getItem('sg-admin-token') || '';
   async function api(path, opt = {}) {
+    if (DEMO) return demoApi(path, opt);
     const headers = { ...(opt.headers || {}) };
     if (token) headers.authorization = 'Bearer ' + token;
     let body = opt.body;
@@ -48,6 +53,35 @@
     if (r.status === 401 && j.code === 'AUTH') { showLogin('로그인 시간이 지났어요. 다시 들어와 주세요.'); throw new Error('AUTH'); }
     if (!r.ok) { const e = new Error(j.error || `오류 (${r.status})`); e.status = r.status; e.code = j.code; throw e; }
     return j;
+  }
+
+  /* ---------- 체험 모드: 서버 대신 이 창 안에서만 답함 ---------- */
+  let demoRev = 1;
+  async function demoApi(path, opt = {}) {
+    const m = opt.method || 'GET';
+    await new Promise((r) => setTimeout(r, 150));
+    if (path === '/api/state' && m === 'GET') {
+      const r = await fetch('/demo/state.json', { cache: 'no-store' });
+      return { state: await r.json(), rev: demoRev, appVersion: S.APP_VERSION };
+    }
+    if (path === '/api/state' && m === 'PUT') return { rev: ++demoRev, backupAt: null };
+    if (path.startsWith('/api/status')) {
+      if (m === 'DELETE') return { ok: true };
+      const ago = (min) => new Date(Date.now() - min * 60e3).toISOString();
+      const ua = 'Mozilla/5.0 (Linux; Android 12; Google TV) AppleWebKit/537.36 Chrome/120 Safari/537.36';
+      return { now: new Date().toISOString(), devices: [
+        { deviceId: 'demo-tv-a', code: 'DEMO01', at: ago(3), ua, app: S.APP_VERSION, slide: '늘봄 수강 신청 안내', sleeping: false },
+        { deviceId: 'demo-tv-b', code: 'DEMO01', at: ago(12), ua, app: S.APP_VERSION, slide: '학예 발표회', sleeping: false },
+        { deviceId: 'demo-tv-c', code: 'DEMO02', at: ago(95), ua, app: S.APP_VERSION, slide: '12월 학교 일정', sleeping: false },
+      ] };
+    }
+    if (path === '/api/storage') {
+      const total = state ? state.library.slides.reduce((a, x) => a + (x.size || 0), 0) : 0;
+      return { total, count: state ? state.library.slides.length * 2 + 1 : 0, unused: [] };
+    }
+    if (path === '/api/storage/cleanup') return { removed: 0, freed: 0 };
+    if (path === '/api/backups') return { backups: [] };
+    throw new Error('체험 모드에서는 쓸 수 없는 기능이에요.');
   }
 
   /* ================= 상태 ================= */
@@ -161,6 +195,7 @@
     el.className = 'save-state';
     if (saveFailed) { el.classList.add('bad'); el.innerHTML = `${ic('warn')} 저장 못 함 <button class="btn small" id="retrySave">다시 시도</button>`; $('#retrySave').onclick = save; }
     else if (saving || seq !== savedSeq) el.textContent = '저장 중…';
+    else if (DEMO) el.textContent = '체험 중 · 저장 안 됨';
     else if (lastSavedAt) { el.classList.add('ok'); el.innerHTML = `${ic('check')} 저장됨 ${S.hm(lastSavedAt)}`; }
     else el.textContent = '';
   }
@@ -198,6 +233,7 @@
   });
 
   function cacheState() {
+    if (DEMO) return;
     try { localStorage.setItem('sg-state-cache', JSON.stringify({ rev, state })); } catch {}
   }
 
@@ -220,7 +256,8 @@
       await start();
     } catch { $('#loginErr').textContent = '인터넷 연결을 확인해 주세요.'; }
   });
-  $('#logoutBtn').onclick = () => showLogin('로그아웃했어요.');
+  $('#logoutBtn').onclick = () => (DEMO ? (location.href = '/') : showLogin('로그아웃했어요.'));
+  $('#demoBtn').onclick = () => (location.href = '/?demo=1');
 
   async function loadState() {
     const r = await api('/api/state');
@@ -240,7 +277,11 @@
     $('#login').hidden = true; $('#app').hidden = false;
     $('#ver').textContent = S.APP_VERSION;
     $('#verBadge').textContent = 'v' + S.APP_VERSION;
-    $('#credit').textContent = CREDIT;
+    if (DEMO) {
+      $('#demoBar').hidden = false;
+      $('#logoutBtn').textContent = '체험 끝내기';
+      document.title = '사이니지 관리 (체험)';
+    }
     renderAll();
     if (!rev) { seq++; save(); } // 처음 쓰는 경우 기본 화면 저장
   }
@@ -253,7 +294,7 @@
   }
   $('#chSelect').addEventListener('change', async (e) => {
     if (e.target.value === '__new') { e.target.value = cur().id; await addChannel(); return; }
-    curId = e.target.value; localStorage.setItem('sg-cur', curId);
+    curId = e.target.value; remember('sg-cur', curId);
     selected.clear();
     openDetails.clear();
     previewDevice = null;
@@ -393,6 +434,7 @@
     });
   }
   async function putFile(blob, name, type, onProgress = () => {}) {
+    if (DEMO) { onProgress(blob.size); return URL.createObjectURL(blob); } // 체험: 이 창 안에서만 보임
     const st = await api('/api/upload/start', { method: 'POST', body: { name, type, size: blob.size } });
     let done = 0;
     try {
@@ -883,7 +925,7 @@
         <label class="s-check" title="눌러서 고르기 · 끌어서 옮기기 (여러 개를 골랐으면 한꺼번에) · Shift+클릭은 범위 선택"><input type="checkbox" data-sel ${selected.has(s.id) ? 'checked' : ''} aria-label="‘${esc(s.name)}’ 고르기"></label>
         <div class="s-handle" title="끌어서 순서·세트 바꾸기">${ic('grip')}</div>
         <div class="s-thumb" data-act="preview" title="미리보기에서 보기">
-          <img src="/media/${esc(s.thumbKey || s.key)}" alt="" loading="lazy">
+          <img src="${esc(mediaSrc(s.thumbKey || s.key))}" alt="" loading="lazy">
           <span class="badge">${s.type === 'video' ? ic('video') + fmtDur(s.dur) : i + 1}</span>
         </div>
         <div class="s-info">
@@ -1064,7 +1106,7 @@
     const first = ch.slides.find((s) => s.id === ids[0]);
     const ghost = document.createElement('div');
     ghost.className = 'drag-ghost';
-    ghost.innerHTML = `<img src="/media/${esc(first.thumbKey || first.key)}" alt=""><span><b>${ids.length > 1 ? `슬라이드 ${ids.length}개` : esc(first.name)}</b><small>옮기는 중…</small></span>`;
+    ghost.innerHTML = `<img src="${esc(mediaSrc(first.thumbKey || first.key))}" alt=""><span><b>${ids.length > 1 ? `슬라이드 ${ids.length}개` : esc(first.name)}</b><small>옮기는 중…</small></span>`;
     document.body.appendChild(ghost);
     document.body.classList.add('dragging-slides');
     ids.forEach((x) => document.querySelector(`.slide[data-id="${x}"]`)?.classList.add('dragging'));
@@ -1265,8 +1307,8 @@
 
   function renderLook(p) {
     const st = cur().settings;
-    const logoUrl = st.logo.key ? '/media/' + st.logo.key : '';
-    const sleepUrl = st.sleep.imageKey ? '/media/' + st.sleep.imageKey : '';
+    const logoUrl = st.logo.key ? mediaSrc(st.logo.key) : '';
+    const sleepUrl = st.sleep.imageKey ? mediaSrc(st.sleep.imageKey) : '';
     p.innerHTML = `
       ${section('slide', 'play', '슬라이드 넘김', '', `
         ${F('사진 보여 주는 시간', C.slider('interval', 3, 60, 1, 'sec'), '영상은 이 값과 상관없이 끝까지 재생돼요. 슬라이드마다 따로 정할 수도 있어요.')}
@@ -1632,7 +1674,7 @@
     const ch = { id: uid(), code: newCode(), name, settings: clone(cur().settings), onSets: cur().onSets.slice(), devices: {} };
     attachLib(ch);
     state.channels.push(ch);
-    curId = ch.id; localStorage.setItem('sg-cur', curId);
+    curId = ch.id; remember('sg-cur', curId);
     changed({ header: true });
     setTab('slides');
     pushPreview(true);
@@ -1684,7 +1726,7 @@
       c.name = inp.value.trim() || c.name;
       changed({ header: true });
     }));
-    p.querySelectorAll('[data-chgo]').forEach((b) => (b.onclick = () => { curId = b.closest('[data-ch]').dataset.ch; localStorage.setItem('sg-cur', curId); renderHeader(); renderPanel(); pushPreview(true); }));
+    p.querySelectorAll('[data-chgo]').forEach((b) => (b.onclick = () => { curId = b.closest('[data-ch]').dataset.ch; remember('sg-cur', curId); renderHeader(); renderPanel(); pushPreview(true); }));
     p.querySelectorAll('[data-chdup]').forEach((b) => (b.onclick = () => {
       const c = state.channels.find((x) => x.id === b.closest('[data-ch]').dataset.ch);
       const n = { ...clone(c), id: uid(), code: newCode(), name: c.name + ' 복사본', onSets: c.onSets.slice(), devices: {} };
@@ -1754,5 +1796,5 @@
   }
 
   /* ================= 시작 ================= */
-  if (token) start(); else showLogin();
+  if (DEMO || token) start(); else showLogin();
 })();
