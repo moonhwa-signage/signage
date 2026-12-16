@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.7.2';
+  const APP_VERSION = '1.8.0';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -118,7 +118,8 @@
     if (!sc) return '';
     const parts = [];
     const md = (x) => `${Number(x.slice(5, 7))}/${Number(x.slice(8))}`;
-    if (sc.from || sc.to) parts.push(`${sc.from ? md(sc.from) : ''}~${sc.to ? md(sc.to) : ''}`);
+    if (sc.from && sc.from === sc.to) parts.push(md(sc.from));
+    else if (sc.from || sc.to) parts.push(`${sc.from ? md(sc.from) : ''}~${sc.to ? md(sc.to) : ''}`);
     if (sc.days && sc.days.length && sc.days.length < 7) {
       const d = sc.days.slice().sort();
       parts.push(d.join() === '1,2,3,4,5' ? '평일' : d.join() === '0,6' ? '주말' : d.map((x) => DAY[x]).join(''));
@@ -165,6 +166,35 @@
     return String((tk && tk.text) || '').split('\n').map((x) => x.trim()).filter(Boolean);
   }
 
+  // ---------- 글자 공지 슬라이드 ----------
+  const TEXT_THEMES = [
+    ['navy', '남색'], ['white', '하양'], ['sky', '하늘'], ['yellow', '노랑'], ['green', '초록'], ['red', '빨강(긴급)'],
+  ];
+  const escT = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // 1920×1080 크기의 글자 슬라이드 HTML (TV·관리 화면 함께 씀)
+  function textSlideHtml(s) {
+    const t = (s && s.text) || {};
+    const theme = t.theme || 'navy', align = t.align === 'left' ? 'left' : 'center';
+    const body = escT(t.body).replace(/\r?\n/g, '<br>');
+    return '<div class="ts ts-' + theme + ' ts-' + align + '"><div class="ts-box">' +
+      (t.tag ? '<span class="ts-tag">' + escT(t.tag) + '</span>' : '') +
+      '<div class="ts-title">' + (escT(t.title) || '&nbsp;') + '</div>' +
+      (t.body ? '<div class="ts-body">' + body + '</div>' : '') + '</div></div>';
+  }
+  // 글이 길면 화면에 들어갈 때까지 글자를 줄임 (el: .ts 요소)
+  function fitText(el) {
+    if (!el) return;
+    const box = el.querySelector('.ts-box');
+    if (!box) return;
+    let k = 1;
+    el.style.fontSize = '';
+    for (let i = 0; i < 12 && (box.offsetHeight > 900 || box.scrollWidth > 1700) && k > 0.45; i++) {
+      k -= 0.06;
+      el.style.fontSize = (16 * k).toFixed(1) + 'px';
+    }
+  }
+  const hasMedia = (s) => !!(s && (s.key || s.type === 'text'));
+
   // TV ID: 이 TV의 고유 번호(길고 복잡함)를 사람이 읽기 쉬운 4글자로 줄임. 헷갈리는 글자(0·O·1·I·L) 뺌
   function shortId(id) {
     if (!id) return '';
@@ -193,5 +223,5 @@
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(100, opacityPct)) / 100})`;
   }
 
-  g.Signage = { schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { TEXT_THEMES, textSlideHtml, fitText, hasMedia, schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

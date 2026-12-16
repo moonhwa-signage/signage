@@ -1,48 +1,269 @@
 {
-  "library": {
-    "sets": [
-      { "id": "set-daily", "name": "평상시" },
-      { "id": "set-event", "name": "학교 행사일" }
-    ],
-    "slides": [
-      { "id": "d1", "key": "/demo/s1.jpg", "thumbKey": "/demo/s1-t.jpg", "type": "image", "name": "늘봄 수강 신청 안내", "size": 107545, "w": 1920, "h": 1080, "dur": 0, "enabled": true, "seconds": null, "fit": null, "sound": null, "schedule": {}, "setId": "set-daily" },
-      { "id": "d2", "key": "/demo/s2.jpg", "thumbKey": "/demo/s2-t.jpg", "type": "image", "name": "12월 학교 일정", "size": 93695, "w": 1920, "h": 1080, "dur": 0, "enabled": true, "seconds": 15, "fit": null, "sound": null, "schedule": {}, "setId": "set-daily" },
-      { "id": "d3", "key": "/demo/s3.jpg", "thumbKey": "/demo/s3-t.jpg", "type": "image", "name": "교통 안전 캠페인", "size": 87955, "w": 1920, "h": 1080, "dur": 0, "enabled": true, "seconds": null, "fit": null, "sound": null, "schedule": { "days": [1, 2, 3, 4, 5], "start": "07:30", "end": "09:30" }, "setId": "set-daily" },
-      { "id": "d4", "key": "/demo/s4.jpg", "thumbKey": "/demo/s4-t.jpg", "type": "image", "name": "학예 발표회", "size": 89545, "w": 1920, "h": 1080, "dur": 0, "enabled": true, "seconds": null, "fit": null, "sound": null, "schedule": {}, "setId": "set-event" },
-      { "id": "d5", "key": "/demo/s5.jpg", "thumbKey": "/demo/s5-t.jpg", "type": "image", "name": "공개수업 환영", "size": 95380, "w": 1920, "h": 1080, "dur": 0, "enabled": true, "seconds": null, "fit": null, "sound": null, "schedule": {}, "setId": "set-event" }
-    ]
-  },
-  "channels": [
-    {
-      "id": "demo-hall", "code": "DEMO01", "name": "1층 현관",
-      "onSets": ["set-daily"],
-      "settings": {
-        "interval": 8,
-        "clock": { "show": true, "pos": "tr", "size": 64 },
-        "weather": { "show": false },
-        "logo": { "show": true, "key": "/demo/logo.png", "w": 450, "h": 180, "pos": "bl", "size": 260, "opacity": 100 },
-        "ticker": { "show": true, "mode": "scroll", "pos": "bottom", "bg": "#16325c", "items": [
-          { "id": "tk-a", "text": "겨울방학 늘봄 프로그램 신청은 12월 26일(금)까지예요.", "on": true },
-          { "id": "tk-b", "text": "등하굣길에는 횡단보도에서 꼭 멈추고, 보고, 건너요.", "on": true },
-          { "id": "tk-c", "text": "학부모 공개수업에 오신 것을 환영합니다.", "on": false }
-        ] }
-      },
-      "devices": {
-        "demo-tv-a": { "name": "현관 TV", "sets": null },
-        "demo-tv-b": { "name": "행정실 앞 TV", "sets": ["set-daily", "set-event"], "tk": ["tk-a", "tk-c"] }
-      }
+ "library": {
+  "sets": [
+   {
+    "id": "set-daily",
+    "name": "평상시"
+   },
+   {
+    "id": "set-event",
+    "name": "학교 행사일"
+   }
+  ],
+  "slides": [
+   {
+    "id": "dt1",
+    "type": "text",
+    "key": "",
+    "thumbKey": "",
+    "name": "늘봄교실 장소 안내",
+    "text": {
+     "tag": "알림",
+     "title": "오늘 늘봄교실은 2층 도서실에서 해요",
+     "body": "강당 공사로 오늘 하루만 장소를 옮겨요.\n끝나는 시각은 그대로 오후 5시예요.",
+     "theme": "navy",
+     "align": "center"
     },
-    {
-      "id": "demo-room", "code": "DEMO02", "name": "늘봄교실",
-      "onSets": ["set-daily", "set-event"],
-      "settings": {
-        "interval": 10, "transition": "slide",
-        "clock": { "show": true, "pos": "tr", "size": 56 },
-        "ticker": { "show": true, "mode": "scroll", "pos": "bottom", "bg": "#1f9d6b", "items": [
-          { "id": "tk-r1", "text": "늘봄교실은 오후 5시까지 운영해요. 귀가할 때 선생님께 꼭 인사해요.", "on": true }
-        ] }
-      },
-      "devices": { "demo-tv-c": { "name": "늘봄교실 TV", "sets": null } }
-    }
+    "size": 0,
+    "w": 1920,
+    "h": 1080,
+    "dur": 0,
+    "enabled": true,
+    "seconds": null,
+    "fit": null,
+    "sound": null,
+    "schedule": {},
+    "setId": "set-daily"
+   },
+   {
+    "id": "d1",
+    "key": "/demo/s1.jpg",
+    "thumbKey": "/demo/s1-t.jpg",
+    "type": "image",
+    "name": "늘봄 수강 신청 안내",
+    "size": 107545,
+    "w": 1920,
+    "h": 1080,
+    "dur": 0,
+    "enabled": true,
+    "seconds": null,
+    "fit": null,
+    "sound": null,
+    "schedule": {},
+    "setId": "set-daily"
+   },
+   {
+    "id": "d2",
+    "key": "/demo/s2.jpg",
+    "thumbKey": "/demo/s2-t.jpg",
+    "type": "image",
+    "name": "12월 학교 일정",
+    "size": 93695,
+    "w": 1920,
+    "h": 1080,
+    "dur": 0,
+    "enabled": true,
+    "seconds": 15,
+    "fit": null,
+    "sound": null,
+    "schedule": {},
+    "setId": "set-daily"
+   },
+   {
+    "id": "d3",
+    "key": "/demo/s3.jpg",
+    "thumbKey": "/demo/s3-t.jpg",
+    "type": "image",
+    "name": "교통 안전 캠페인",
+    "size": 87955,
+    "w": 1920,
+    "h": 1080,
+    "dur": 0,
+    "enabled": true,
+    "seconds": null,
+    "fit": null,
+    "sound": null,
+    "schedule": {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "start": "07:30",
+     "end": "09:30"
+    },
+    "setId": "set-daily"
+   },
+   {
+    "id": "d4",
+    "key": "/demo/s4.jpg",
+    "thumbKey": "/demo/s4-t.jpg",
+    "type": "image",
+    "name": "학예 발표회",
+    "size": 89545,
+    "w": 1920,
+    "h": 1080,
+    "dur": 0,
+    "enabled": true,
+    "seconds": null,
+    "fit": null,
+    "sound": null,
+    "schedule": {},
+    "setId": "set-event"
+   },
+   {
+    "id": "d5",
+    "key": "/demo/s5.jpg",
+    "thumbKey": "/demo/s5-t.jpg",
+    "type": "image",
+    "name": "공개수업 환영",
+    "size": 95380,
+    "w": 1920,
+    "h": 1080,
+    "dur": 0,
+    "enabled": true,
+    "seconds": null,
+    "fit": null,
+    "sound": null,
+    "schedule": {},
+    "setId": "set-event"
+   },
+   {
+    "id": "dt2",
+    "type": "text",
+    "key": "",
+    "thumbKey": "",
+    "name": "가을 운동회 안내",
+    "text": {
+     "tag": "행사",
+     "title": "가을 운동회",
+     "body": "10월 15일(수) 운동장",
+     "theme": "green",
+     "align": "center"
+    },
+    "size": 0,
+    "w": 1920,
+    "h": 1080,
+    "dur": 0,
+    "enabled": true,
+    "seconds": null,
+    "fit": null,
+    "sound": null,
+    "schedule": {
+     "from": "2026-10-01",
+     "to": "2026-10-15"
+    },
+    "setId": "set-event"
+   }
   ]
+ },
+ "channels": [
+  {
+   "id": "demo-hall",
+   "code": "DEMO01",
+   "name": "1층 현관",
+   "onSets": [
+    "set-daily"
+   ],
+   "settings": {
+    "interval": 8,
+    "clock": {
+     "show": true,
+     "pos": "tr",
+     "size": 64
+    },
+    "weather": {
+     "show": false
+    },
+    "logo": {
+     "show": true,
+     "key": "/demo/logo.png",
+     "w": 450,
+     "h": 180,
+     "pos": "bl",
+     "size": 260,
+     "opacity": 100
+    },
+    "ticker": {
+     "show": true,
+     "mode": "scroll",
+     "pos": "bottom",
+     "bg": "#16325c",
+     "items": [
+      {
+       "id": "tk-a",
+       "text": "겨울방학 늘봄 프로그램 신청은 12월 26일(금)까지예요.",
+       "on": true
+      },
+      {
+       "id": "tk-b",
+       "text": "등하굣길에는 횡단보도에서 꼭 멈추고, 보고, 건너요.",
+       "on": true
+      },
+      {
+       "id": "tk-c",
+       "text": "학부모 공개수업에 오신 것을 환영합니다.",
+       "on": false
+      }
+     ]
+    }
+   },
+   "devices": {
+    "demo-tv-a": {
+     "name": "현관 TV",
+     "sets": null
+    },
+    "demo-tv-b": {
+     "name": "행정실 앞 TV",
+     "sets": [
+      "set-daily",
+      "set-event"
+     ],
+     "tk": [
+      "tk-a",
+      "tk-c"
+     ]
+    }
+   }
+  },
+  {
+   "id": "demo-room",
+   "code": "DEMO02",
+   "name": "늘봄교실",
+   "onSets": [
+    "set-daily",
+    "set-event"
+   ],
+   "settings": {
+    "interval": 10,
+    "transition": "slide",
+    "clock": {
+     "show": true,
+     "pos": "tr",
+     "size": 56
+    },
+    "ticker": {
+     "show": true,
+     "mode": "scroll",
+     "pos": "bottom",
+     "bg": "#1f9d6b",
+     "items": [
+      {
+       "id": "tk-r1",
+       "text": "늘봄교실은 오후 5시까지 운영해요. 귀가할 때 선생님께 꼭 인사해요.",
+       "on": true
+      }
+     ]
+    }
+   },
+   "devices": {
+    "demo-tv-c": {
+     "name": "늘봄교실 TV",
+     "sets": null
+    }
+   }
+  }
+ ]
 }

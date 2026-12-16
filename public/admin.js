@@ -21,6 +21,7 @@
     grip: '<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>',
     more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     down: '<path d="M6 9l6 6 6-6"/>', up: '<path d="M18 15l-6-6-6 6"/>',
+    left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12.5A1.5 1.5 0 0 0 8 21h8a1.5 1.5 0 0 0 1.5-1.5l1-12.5M9 7V4.5h6V7"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
@@ -284,6 +285,7 @@
     }
     renderAll();
     if (!rev) { seq++; save(); } // 처음 쓰는 경우 기본 화면 저장
+    setTimeout(checkOffline, 1500);
   }
 
   /* ================= 화면 그리기 ================= */
@@ -677,6 +679,48 @@
     </div>`;
   }
 
+  // 기간이 끝난 슬라이드: 슬라이드 기간이 지났거나, 들어 있는 세트의 기간이 지난 것
+  function endedSlides(ch) {
+    const now = new Date();
+    return ch.slides.filter((sl) => {
+      const x = setById(ch, sl.setId);
+      return ((S.schedStatus(sl.schedule, now) || {}).code === 'ended') || (x && (S.schedStatus(x.schedule, now) || {}).code === 'ended');
+    });
+  }
+  function endedBarHtml(ch) {
+    const list = endedSlides(ch);
+    if (!list.length) return '';
+    const mb = list.reduce((a, x) => a + (x.size || 0), 0) / 1048576;
+    return `<div class="ended-bar">${ic('clock')}<span>기간이 끝난 슬라이드가 <b>${list.length}개</b> 있어요. TV에는 나오지 않지만 목록${mb >= 0.1 ? `과 저장 공간(약 ${mb >= 10 ? Math.round(mb) : mb.toFixed(1)}MB)` : ''}을 차지해요.</span>
+      <span class="grow"></span><button class="btn small" id="endedPick">골라서 보기</button><button class="btn small danger-ghost" id="endedDel">한꺼번에 지우기</button></div>`;
+  }
+  function bindEnded(ch) {
+    const pickB = $('#endedPick'), delB = $('#endedDel');
+    if (!pickB) return;
+    pickB.onclick = () => {
+      const list = endedSlides(ch);
+      selected.clear(); list.forEach((x) => selected.add(x.id));
+      list.forEach((x) => collapsedSets.delete(x.setId));
+      renderPanel();
+      document.querySelector('#slideList .slide.selected')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast(`기간이 끝난 슬라이드 ${list.length}개를 골랐어요. 아래 단추로 지우거나 옮길 수 있어요.`);
+    };
+    delB.onclick = async () => {
+      const list = endedSlides(ch);
+      if (!(await ask({ title: `기간이 끝난 슬라이드 ${list.length}개를 지울까요?`, text: '모든 화면에서 빠져요. 지운 뒤 10초 안에는 되돌릴 수 있어요. 사진 파일은 [관리 → 저장 공간 → 정리하기]에서 비워져요.', ok: '지우기', danger: true }))) return;
+      const removed = list.map((x) => ({ s: x, i: ch.slides.indexOf(x) })).sort((a, b) => a.i - b.i);
+      const ids = new Set(list.map((x) => x.id));
+      ch.slides = ch.slides.filter((x) => !ids.has(x.id));
+      ids.forEach((id) => selected.delete(id));
+      changed({ render: true });
+      toast(`기간이 끝난 슬라이드 ${removed.length}개를 지웠어요.`, { label: '되돌리기', run: () => {
+        for (const x of removed) ch.slides.splice(Math.min(x.i, ch.slides.length), 0, x.s);
+        changed({ render: true });
+        toast('되돌렸어요.');
+      } }, 10000);
+    };
+  }
+
   function renderSlides(p) {
     const ch = cur(), st = ch.settings, now = new Date();
     if (!uploadSetId || !setById(ch, uploadSetId)) uploadSetId = (ch.sets.find((x) => isOn(ch, x)) || ch.sets[0]).id;
@@ -688,7 +732,9 @@
         <span class="pill">슬라이드 <b>${ch.slides.length}</b>개</span>
         <span class="pill">지금 재생 <b>${playing}</b>개</span>
         ${playing ? `<span class="pill">한 바퀴 약 <b>${fmtLong(cycleSeconds(ch))}</b></span>` : ''}
+        <button class="pill pill-btn" id="datePrev" title="다른 날짜·시각에 TV에 나올 슬라이드 확인">${ic('cal')} 날짜별로 미리 확인</button>
       </div>
+      ${endedBarHtml(ch)}
       ${setsCardHtml(ch)}
       <div class="card">
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="사진이나 영상 올리기">
@@ -697,7 +743,9 @@
           <span>여러 개를 한 번에 올릴 수 있어요 · 사진 JPG·PNG·GIF, 영상 MP4(150MB까지) · 가장 잘 맞는 크기 1920×1080(16:9)</span>
         </div>
         <div class="row up-target"><label for="upSet">올린 파일을 넣을 세트</label>
-          <select id="upSet" class="inp">${ch.sets.map((x) => `<option value="${x.id}" ${x.id === uploadSetId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
+          <select id="upSet" class="inp">${ch.sets.map((x) => `<option value="${x.id}" ${x.id === uploadSetId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select>
+          <span class="grow"></span>
+          <button class="btn" id="newText" title="사진 없이 글자만으로 공지 슬라이드 만들기">${ic('text')} 글자로 공지 만들기</button></div>
         <div class="uploads" id="uploads"></div>
       </div>
       ${ch.slides.length ? selectBarHtml(ch) : ''}
@@ -729,7 +777,11 @@
       <p class="note">체크박스나 손잡이(⋮⋮)를 잡고 끌면 순서를 바꾸거나 다른 세트로 옮길 수 있어요. 여러 개를 골라 두고 끌면 한꺼번에 옮겨져요(⋯ 메뉴의 ‘위로·아래로’도 있어요). TV는 켜진 세트를 위에서부터 차례로 보여 주고, 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 건너뜁니다.</p>`;
     renderUploads();
     bindDrop();
+    $('#newText').onclick = () => textEditor();
+    $('#datePrev').onclick = datePreview;
+    bindEnded(ch);
     bindSlideList();
+    scaleTs(p);
     bindSelectBar();
     bindSets(p);
     $$('.order-pill [data-seg]', p).forEach((b) => (b.onclick = () => {
@@ -925,16 +977,28 @@
     });
   }
 
+  // 썸네일: 사진·영상은 그림, 글자 공지는 글자 그대로 작게
+  const thumbHtml = (s) => s.type === 'text' ? `<div class="ts-thumb">${S.textSlideHtml(s)}</div>` : `<img src="${esc(mediaSrc(s.thumbKey || s.key))}" alt="" loading="lazy">`;
+  // 글자 슬라이드(1920×1080)를 담긴 칸 크기에 맞게 줄임
+  function scaleTs(root = document) {
+    $$('.ts-thumb', root).forEach((b) => {
+      const ts = b.firstElementChild;
+      if (!ts || !b.offsetWidth) return;
+      ts.style.transform = `scale(${b.offsetWidth / 1920})`;
+      S.fitText(ts);
+    });
+  }
+
   function slideHtml(s, i, st, ch, total) {
     const status = S.slideStatus(s, new Date(), { sets: ch.sets.map((x) => ({ id: x.id, schedule: x.schedule, on: isOn(ch, x) })) });
     const ratio = s.w && s.h ? s.w / s.h : 16 / 9;
-    const off169 = Math.abs(ratio - 16 / 9) > 0.03;
+    const off169 = s.type !== 'text' && Math.abs(ratio - 16 / 9) > 0.03;
     const fitMode = s.fit || st.fit;
     const meta = [];
     if (s.type === 'video') {
       meta.push(`영상 ${fmtDur(s.dur)}`);
       meta.push((s.sound ?? st.video.sound) ? '소리 켬' : '소리 끔');
-    } else meta.push(`사진 · ${s.seconds || st.interval}초`);
+    } else meta.push(`${s.type === 'text' ? '글자 공지' : '사진'} · ${s.seconds || st.interval}초`);
     if (off169) meta.push(`<span class="warn" title="${s.w}×${s.h}">16:9 아님 · ${fitMode === 'cover' ? '꽉 채우기(가장자리 잘림)' : '전체 보이기(여백)'}</span>`);
     const sch = S.scheduleText(s.schedule);
     if (sch) meta.push(`<span class="sched">${ic('cal')} ${esc(sch)}</span>`);
@@ -944,7 +1008,7 @@
         <label class="s-check" title="눌러서 고르기 · 끌어서 옮기기 (여러 개를 골랐으면 한꺼번에) · Shift+클릭은 범위 선택"><input type="checkbox" data-sel ${selected.has(s.id) ? 'checked' : ''} aria-label="‘${esc(s.name)}’ 고르기"></label>
         <div class="s-handle" title="끌어서 순서·세트 바꾸기">${ic('grip')}</div>
         <div class="s-thumb" data-act="preview" title="미리보기에서 보기">
-          <img src="${esc(mediaSrc(s.thumbKey || s.key))}" alt="" loading="lazy">
+          ${thumbHtml(s)}
           <span class="badge">${s.type === 'video' ? ic('video') + fmtDur(s.dur) : i + 1}</span>
         </div>
         <div class="s-info">
@@ -979,7 +1043,7 @@
         ? `<div class="field"><span class="lbl">보여 주는 시간</span><span>영상 길이만큼 끝까지 (${fmtDur(s.dur)})</span></div>
            <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
         : `<div class="field"><label for="sec-${s.id}">보여 주는 시간</label><div class="row"><input id="sec-${s.id}" class="inp num" type="number" min="2" max="600" placeholder="${st.interval}" value="${s.seconds || ''}" data-sf="seconds"> 초 <span class="muted small-text">비우면 기본 ${st.interval}초</span></div></div>`}
-      <div class="field"><span class="lbl">화면 맞춤</span>${segSlide('fit', s.fit ?? null, [[null, `기본 (${st.fit === 'cover' ? '꽉 채우기' : '전체 보이기'})`], ['contain', '전체 보이기'], ['cover', '꽉 채우기']])}</div>
+      ${s.type === 'text' ? `<div class="field"><span class="lbl">글자</span><div class="row"><button class="btn small" data-act="edittext">${ic('text')} 글자·색 고치기</button></div></div>` : `<div class="field"><span class="lbl">화면 맞춤</span>${segSlide('fit', s.fit ?? null, [[null, `기본 (${st.fit === 'cover' ? '꽉 채우기' : '전체 보이기'})`], ['contain', '전체 보이기'], ['cover', '꽉 채우기']])}</div>`}
       ${schedFields(sc, '마지막 날이 지나면 TV에서 저절로 빠져요. 비워 두면 늘 보여요.')}
     </div>`;
   }
@@ -1031,6 +1095,133 @@
     const ch = cur();
     const i = ch.slides.findIndex((x) => x.id === row.dataset.id);
     return { ch, i, s: ch.slides[i], row };
+  }
+
+  /* ---------- 날짜별 미리 확인: 고른 날(과 시각)에 TV에 나올 슬라이드 ---------- */
+  function datePreview() {
+    const ch = cur();
+    const today = S.ymd(new Date());
+    let date = today, time = '', dev = '';
+    const devs = Object.entries(ch.devices || {}).filter(([, c]) => Array.isArray(c.sets) || c.name);
+    const noTime = (sc) => Object.assign({}, sc || {}, { start: '', end: '' });
+    const viewFor = (strip) => {
+      const v = viewOf(ch);
+      const dv = dev ? S.forDevice(v, dev) : v;
+      return strip ? Object.assign({}, dv, { sets: S.setsOf(dv).map((x) => Object.assign({}, x, { schedule: noTime(x.schedule) })) }) : dv;
+    };
+    const at = (d, t) => { const [y, m, dd] = d.split('-').map(Number); const [h, mi] = (t || '12:00').split(':').map(Number); return new Date(y, m - 1, dd, h, mi); };
+    // 그날 보여 주는 슬라이드 목록 (시각을 안 고르면 하루 중 한 번이라도 나오는 것)
+    function listFor(d, t) {
+      const v = viewFor(!t);
+      const when = at(d, t);
+      return S.orderedSlides(v).filter((sl) => S.hasMedia(sl) && S.slideStatus(t ? sl : Object.assign({}, sl, { schedule: noTime(sl.schedule) }), when, v).code === 'playing');
+    }
+    const timeNote = (sl) => {
+      const x = setById(ch, sl.setId) || {}, a = x.schedule || {}, b = sl.schedule || {};
+      const parts = [];
+      if (a.start || a.end) parts.push(`세트 ${a.start || '00:00'}~${a.end || '24:00'}`);
+      if (b.start || b.end) parts.push(`${b.start || '00:00'}~${b.end || '24:00'}`);
+      return parts.length ? parts.join(' · ') + '에만' : '';
+    };
+    const d = document.createElement('dialog');
+    d.className = 'dp-dialog';
+    document.body.appendChild(d);
+    function draw() {
+      const list = listFor(date, time);
+      const v = viewFor(false);
+      const sleep = time && S.isSleeping(S.settingsOf(ch).sleep, at(date, time));
+      const days = [];
+      for (let i = 0; i < 14; i++) { const x = new Date(); x.setDate(x.getDate() + i); days.push(S.ymd(x)); }
+      const md = (x) => { const t = at(x); return `${t.getMonth() + 1}/${t.getDate()}`; };
+      d.innerHTML = `<div class="dp-head"><h3>${ic('cal')} 날짜별로 미리 확인</h3><button class="icon-btn" data-x title="닫기">${ic('x')}</button></div>
+        <p class="muted small-text">‘${esc(ch.name)}’ 화면에 그날 어떤 슬라이드가 나오는지 보여 줘요. 기간·요일·시간과 세트 켜기/끄기를 모두 따져요.</p>
+        <div class="dp-ctrl">
+          <div class="row"><button class="btn small" data-mv="-1" title="하루 전">${ic('left')}</button><input type="date" class="inp date" data-date value="${date}"><button class="btn small" data-mv="1" title="하루 뒤">${ic('right')}</button>${date !== today ? '<button class="btn small ghost" data-today>오늘</button>' : ''}</div>
+          <div class="row"><label class="muted small-text" for="dpTime">시각</label><input id="dpTime" type="time" class="inp time" data-time value="${time}">${time ? '<button class="btn small ghost" data-allday>하루 전체 보기</button>' : '<span class="muted small-text">비우면 하루 전체</span>'}</div>
+          ${devs.length ? `<div class="row"><label class="muted small-text" for="dpDev">TV</label><select id="dpDev" class="inp" data-dev><option value="">화면 공통 설정</option>${devs.map(([id, c]) => `<option value="${id}" ${id === dev ? 'selected' : ''}>${esc(c.name || '이름 없는 TV')} (TV ${S.shortId(id)})${Array.isArray(c.sets) ? ' · 세트 따로' : ''}</option>`).join('')}</select></div>` : ''}
+        </div>
+        <div class="dp-days">${days.map((x) => { const n = listFor(x, '').length; const w = at(x).getDay(); return `<button class="dp-day ${x === date ? 'on' : ''} ${w === 0 ? 'sun' : w === 6 ? 'sat' : ''} ${n ? '' : 'zero'}" data-day="${x}"><small>${x === today ? '오늘' : S.DAY[w]}</small><b>${md(x)}</b><span>${n}개</span></button>`; }).join('')}</div>
+        <div class="dp-result">
+          <p class="dp-sum"><b>${md(date)} (${S.DAY[at(date).getDay()]})${time ? ' ' + time : ''}</b> 에 나오는 슬라이드 <b>${list.length}개</b>${sleep ? ` <span class="chip notNow">${ic('clock')}이 시각은 꺼짐 시간이라 화면이 쉬어요</span>` : ''}</p>
+          ${list.length ? `<ol class="dp-list">${list.map((sl) => { const tn = time ? '' : timeNote(sl); const x = setById(ch, sl.setId); return `<li><div class="s-thumb">${thumbHtml(sl)}</div><div><b>${esc(sl.name)}</b><small>${esc(x ? x.name : '')} 세트${tn ? ` · <span class="sched">${ic('clock')} ${esc(tn)}</span>` : ''}</small></div></li>`; }).join('')}</ol>`
+            : `<div class="empty" style="padding:24px"><b>이날${time ? ' 이 시각' : ''}에는 나오는 슬라이드가 없어요</b>TV에는 ‘표시할 슬라이드가 없어요’ 안내가 나와요. 세트가 켜져 있는지, 기간·요일을 확인해 주세요.</div>`}
+        </div>`;
+      scaleTs(d);
+      d.querySelector('[data-x]').onclick = () => { d.close(); d.remove(); };
+      $$('[data-mv]', d).forEach((b) => (b.onclick = () => { const t = at(date); t.setDate(t.getDate() + Number(b.dataset.mv)); date = S.ymd(t); draw(); }));
+      d.querySelector('[data-date]').onchange = (e) => { if (e.target.value) { date = e.target.value; draw(); } };
+      d.querySelector('[data-time]').onchange = (e) => { time = e.target.value; draw(); };
+      const tb = d.querySelector('[data-today]'); if (tb) tb.onclick = () => { date = today; draw(); };
+      const ab = d.querySelector('[data-allday]'); if (ab) ab.onclick = () => { time = ''; draw(); };
+      const ds = d.querySelector('[data-dev]'); if (ds) ds.onchange = () => { dev = ds.value; draw(); };
+      $$('[data-day]', d).forEach((b) => (b.onclick = () => { date = b.dataset.day; draw(); }));
+    }
+    d.addEventListener('cancel', () => d.remove());
+    d.showModal();
+    draw();
+  }
+
+  /* ---------- 글자 공지 만들기·고치기 ---------- */
+  function textEditor(slide = null) {
+    const ch = cur();
+    const t = Object.assign({ tag: '알림', title: '', body: '', theme: 'navy', align: 'center' }, slide ? slide.text : {});
+    let setId = slide ? slide.setId : uploadSetId, when = 'always';
+    const d = document.createElement('dialog');
+    d.className = 'ts-dialog';
+    d.innerHTML = `<h3>${slide ? '글자 공지 고치기' : '글자로 공지 만들기'}</h3>
+      <div class="ts-edit">
+        <div class="ts-preview"><div class="ts-thumb" id="tsPrev"></div><small>TV에 나오는 모습이에요. 글이 길면 글자가 저절로 작아져요.</small></div>
+        <div class="ts-fields">
+          <label>머리말 <small>(비워도 돼요)</small><input class="inp" data-t="tag" maxlength="20" placeholder="예: 알림, 긴급, 행사"></label>
+          <label>제목<input class="inp" data-t="title" maxlength="60" placeholder="예: 오늘 늘봄교실은 2층 도서실에서 해요"></label>
+          <label>내용 <small>(줄을 바꾸면 TV에서도 줄이 바뀌어요)</small><textarea class="inp" data-t="body" rows="4" maxlength="400" placeholder="예: 강당 공사로 오늘 하루만 장소를 옮겨요."></textarea></label>
+          <div class="ts-opt"><span>색</span><div class="ts-swatches">${S.TEXT_THEMES.map(([k, n]) => `<button type="button" class="ts-sw ts-${k}" data-theme="${k}" title="${n}" aria-label="${n}" aria-pressed="${t.theme === k}">가</button>`).join('')}</div></div>
+          <div class="ts-opt"><span>정렬</span><div class="seg" data-align>${[['center', '가운데'], ['left', '왼쪽']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${t.align === k}">${n}</button>`).join('')}</div></div>
+          ${slide ? '' : `<div class="ts-opt"><span>넣을 세트</span><select class="inp" data-set>${ch.sets.map((x) => `<option value="${x.id}" ${x.id === setId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
+          <div class="ts-opt"><span>보여 줄 기간</span><div class="seg" data-when>${[['always', '계속'], ['today', '오늘만'], ['week', '이번 주까지']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === when}">${n}</button>`).join('')}</div></div>`}
+        </div>
+      </div>
+      <p class="ts-err" role="alert"></p>
+      <div class="acts"><button class="btn" value="no">취소</button><button class="btn primary" value="yes">${slide ? '고친 내용 저장' : '공지 만들기'}</button></div>`;
+    document.body.appendChild(d);
+    const prev = d.querySelector('#tsPrev');
+    const draw = () => { prev.innerHTML = S.textSlideHtml({ text: t }); scaleTs(d); };
+    $$('[data-t]', d).forEach((inp) => { inp.value = t[inp.dataset.t] || ''; inp.oninput = () => { t[inp.dataset.t] = inp.value; draw(); }; });
+    const pick = (sel, fn) => $$(sel, d).forEach((b) => (b.onclick = () => { fn(b); $$(sel, d).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }));
+    pick('[data-theme]', (b) => (t.theme = b.dataset.theme));
+    pick('[data-align] button', (b) => (t.align = b.dataset.v));
+    pick('[data-when] button', (b) => (when = b.dataset.v));
+    const sel = d.querySelector('[data-set]'); if (sel) sel.onchange = () => (setId = sel.value);
+    const close = () => { d.close(); d.remove(); };
+    d.querySelector('[value=no]').onclick = close;
+    d.addEventListener('cancel', close);
+    d.querySelector('[value=yes]').onclick = () => {
+      t.title = t.title.trim(); t.tag = t.tag.trim(); t.body = t.body.replace(/\s+$/, '');
+      if (!t.title) { d.querySelector('.ts-err').textContent = '제목을 써 주세요. TV에 가장 크게 나오는 글이에요.'; d.querySelector('[data-t=title]').focus(); return; }
+      if (slide) {
+        if (!slide.name || slide.name === (slide.text || {}).title) slide.name = t.title;
+        slide.text = t;
+        close(); changed({ render: true }); previewSlide(slide.id);
+        toast('고쳤어요. TV에는 1~2분 안에 반영돼요.');
+        return;
+      }
+      const today = S.ymd(new Date());
+      const sc = {};
+      if (when === 'today') { sc.from = today; sc.to = today; }
+      if (when === 'week') { const e2 = new Date(); e2.setDate(e2.getDate() + ((5 - e2.getDay() + 7) % 7)); sc.from = today; sc.to = S.ymd(e2); }
+      const ns = { id: uid(), type: 'text', key: '', thumbKey: '', name: t.title, text: t, size: 0, w: 1920, h: 1080, dur: 0, enabled: true, seconds: null, fit: null, sound: null, schedule: sc, setId, addedAt: new Date().toISOString() };
+      const first = ch.slides.findIndex((x) => x.setId === setId);
+      ch.slides.splice(first < 0 ? ch.slides.length : first, 0, ns);
+      sortBySets(ch);
+      close(); changed({ render: true });
+      setTimeout(() => previewSlide(ns.id), 800);
+      const x = setById(ch, setId);
+      toast(`‘${x.name}’ 세트 맨 앞에 넣었어요.${isOn(ch, x) ? ' TV에는 1~2분 안에 나와요.' : ' 이 세트는 꺼져 있어서 켜야 TV에 나와요.'}`);
+    };
+    d.showModal();
+    draw();
+    requestAnimationFrame(() => scaleTs(d));
+    d.querySelector('[data-t=title]').focus();
   }
 
   function bindDrop() {
@@ -1091,6 +1282,7 @@
       if (editSched(schedOf(s), e)) { changed({ render: true }); return; }
       const act = btn.dataset.act;
       if (act === 'preview') previewSlide(s.id);
+      if (act === 'edittext') textEditor(s);
       if (act === 'detail') { openDetails.has(s.id) ? openDetails.delete(s.id) : openDetails.add(s.id); renderPanel(); }
       if (act === 'menu') { e.stopPropagation(); showSlideMenu(btn, ch, i, s); }
     });
@@ -1142,7 +1334,7 @@
     const first = ch.slides.find((s) => s.id === ids[0]);
     const ghost = document.createElement('div');
     ghost.className = 'drag-ghost';
-    ghost.innerHTML = `<img src="${esc(mediaSrc(first.thumbKey || first.key))}" alt=""><span><b>${ids.length > 1 ? `슬라이드 ${ids.length}개` : esc(first.name)}</b><small>옮기는 중…</small></span>`;
+    ghost.innerHTML = `${first.type === 'text' ? `<span class="ghost-ts ts-${esc((first.text || {}).theme || 'navy')}"></span>` : `<img src="${esc(mediaSrc(first.thumbKey || first.key))}" alt="">`}<span><b>${ids.length > 1 ? `슬라이드 ${ids.length}개` : esc(first.name)}</b><small>옮기는 중…</small></span>`;
     document.body.appendChild(ghost);
     document.body.classList.add('dragging-slides');
     ids.forEach((x) => document.querySelector(`.slide[data-id="${x}"]`)?.classList.add('dragging'));
@@ -1565,10 +1757,62 @@
     if (!box) return;
     try {
       const r = await api('/api/status');
-      lastDevices = r.devices;
+      lastDevices = r.devices; lastDevicesAt = Date.now();
       drawDevices();
+      drawOffline();
     } catch (e) { if (e.message !== 'AUTH') box.innerHTML = `<span class="muted">불러오지 못했어요: ${esc(e.message)}</span>`; }
   }
+
+  /* ---------- 신호가 끊긴 TV 알림 (관리 화면 맨 위) ----------
+     TV는 30분마다 신호를 보내요. 70분 넘게 신호가 없으면 꺼졌거나 인터넷·브라우저가 끊긴 것으로 봄.
+     7일 넘게 소식이 없는 TV는 치운 것으로 보고 알리지 않음. [확인했어요]를 누르면 그 TV가 다시 신호를 보낼 때까지 숨김 */
+  let lastDevicesAt = 0;
+  const OFFLINE_MIN = 70;
+  function offlineDevices() {
+    if (!lastDevices || !state) return [];
+    let ok = {};
+    try { ok = JSON.parse(localStorage.getItem('sg-offline-ok') || '{}'); } catch {}
+    const now = Date.now();
+    return lastDevices.filter((d) => {
+      const ago = (now - new Date(d.at).getTime()) / 60e3;
+      return ago > OFFLINE_MIN && ago < 7 * 1440 && ok[d.deviceId] !== d.at && state.channels.some((c) => c.code === d.code);
+    });
+  }
+  function drawOffline() {
+    const bar = $('#offlineBar');
+    if (!bar) return;
+    const list = offlineDevices();
+    if (!list.length) { bar.hidden = true; return; }
+    const name = (d) => {
+      const ch = state.channels.find((c) => c.code === d.code);
+      const nm = ch && ch.devices && ch.devices[d.deviceId] && ch.devices[d.deviceId].name;
+      return `<b>${esc(nm || '이름 없는 TV')}</b> <span class="dev-id sm">TV ${S.shortId(d.deviceId)}</span> <span class="muted">${esc(ch ? ch.name : '')} · 마지막 신호 ${esc(ago(d.at))}</span>`;
+    };
+    bar.innerHTML = `<div class="off-head">${ic('warn')} <b>신호가 끊긴 TV ${list.length}대</b><span class="muted">TV가 꺼졌거나, 절전 모드이거나, 브라우저가 닫혔을 수 있어요.</span></div>
+      <ul>${list.map((d) => `<li>${name(d)}</li>`).join('')}</ul>
+      <div class="row"><button class="btn small" data-off="go">TV 연결에서 보기</button><button class="btn small ghost" data-off="ok">확인했어요 (숨기기)</button></div>`;
+    bar.hidden = false;
+    bar.querySelector('[data-off=go]').onclick = () => {
+      const ch = state.channels.find((c) => c.code === list[0].code);
+      if (ch && ch.id !== curId) { curId = ch.id; remember('sg-cur', curId); renderHeader(); pushPreview(true); }
+      setTab('tv');
+    };
+    bar.querySelector('[data-off=ok]').onclick = () => {
+      let ok = {};
+      try { ok = JSON.parse(localStorage.getItem('sg-offline-ok') || '{}'); } catch {}
+      list.forEach((d) => (ok[d.deviceId] = d.at));
+      remember('sg-offline-ok', JSON.stringify(ok));
+      bar.hidden = true;
+    };
+  }
+  // 관리 화면을 열 때와, 열어 둔 동안 15분마다 확인 (저장 공간의 '목록 읽기' 무료 횟수를 아끼려고 자주 하지 않음)
+  async function checkOffline() {
+    if (document.hidden || !state) return;
+    if (Date.now() - lastDevicesAt < 14 * 60e3) { drawOffline(); return; }
+    try { const r = await api('/api/status'); lastDevices = r.devices; lastDevicesAt = Date.now(); drawOffline(); if (tab === 'tv') drawDevices(); } catch {}
+  }
+  setInterval(checkOffline, 15 * 60e3);
+  document.addEventListener('visibilitychange', checkOffline);
   const devCfg = (ch, id) => ((ch.devices = ch.devices || {})[id] = ch.devices[id] || { name: '', sets: null });
   function drawDevices() {
     const box = $('#devices');

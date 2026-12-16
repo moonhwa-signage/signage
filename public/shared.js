@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.7.2";
+  const APP_VERSION = "1.8.0";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -140,7 +140,8 @@ var __spreadValues = (a, b) => {
     if (!sc) return "";
     const parts = [];
     const md = (x) => "".concat(Number(x.slice(5, 7)), "/").concat(Number(x.slice(8)));
-    if (sc.from || sc.to) parts.push("".concat(sc.from ? md(sc.from) : "", "~").concat(sc.to ? md(sc.to) : ""));
+    if (sc.from && sc.from === sc.to) parts.push(md(sc.from));
+    else if (sc.from || sc.to) parts.push("".concat(sc.from ? md(sc.from) : "", "~").concat(sc.to ? md(sc.to) : ""));
     if (sc.days && sc.days.length && sc.days.length < 7) {
       const d = sc.days.slice().sort();
       parts.push(d.join() === "1,2,3,4,5" ? "\uD3C9\uC77C" : d.join() === "0,6" ? "\uC8FC\uB9D0" : d.map((x) => DAY[x]).join(""));
@@ -180,6 +181,33 @@ var __spreadValues = (a, b) => {
     if (tk && Array.isArray(tk.items)) return tk.items.filter((x) => x && x.on !== false && String(x.text || "").trim()).map((x) => String(x.text).trim());
     return String(tk && tk.text || "").split("\n").map((x) => x.trim()).filter(Boolean);
   }
+  const TEXT_THEMES = [
+    ["navy", "\uB0A8\uC0C9"],
+    ["white", "\uD558\uC591"],
+    ["sky", "\uD558\uB298"],
+    ["yellow", "\uB178\uB791"],
+    ["green", "\uCD08\uB85D"],
+    ["red", "\uBE68\uAC15(\uAE34\uAE09)"]
+  ];
+  const escT = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  function textSlideHtml(s) {
+    const t = s && s.text || {};
+    const theme = t.theme || "navy", align = t.align === "left" ? "left" : "center";
+    const body = escT(t.body).replace(/\r?\n/g, "<br>");
+    return '<div class="ts ts-' + theme + " ts-" + align + '"><div class="ts-box">' + (t.tag ? '<span class="ts-tag">' + escT(t.tag) + "</span>" : "") + '<div class="ts-title">' + (escT(t.title) || "&nbsp;") + "</div>" + (t.body ? '<div class="ts-body">' + body + "</div>" : "") + "</div></div>";
+  }
+  function fitText(el) {
+    if (!el) return;
+    const box = el.querySelector(".ts-box");
+    if (!box) return;
+    let k = 1;
+    el.style.fontSize = "";
+    for (let i = 0; i < 12 && (box.offsetHeight > 900 || box.scrollWidth > 1700) && k > 0.45; i++) {
+      k -= 0.06;
+      el.style.fontSize = (16 * k).toFixed(1) + "px";
+    }
+  }
+  const hasMedia = (s) => !!(s && (s.key || s.type === "text"));
   function shortId(id) {
     if (!id) return "";
     const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -213,5 +241,5 @@ var __spreadValues = (a, b) => {
     const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16) || 0;
     return "rgba(".concat(n >> 16 & 255, ",").concat(n >> 8 & 255, ",").concat(n & 255, ",").concat(Math.max(0, Math.min(100, opacityPct)) / 100, ")");
   }
-  g.Signage = { schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { TEXT_THEMES, textSlideHtml, fitText, hasMedia, schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

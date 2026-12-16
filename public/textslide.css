@@ -1,0 +1,14 @@
+/* 글자 공지 슬라이드 (TV·관리 화면 함께 씀). 1920×1080 기준. 오래된 TV 브라우저를 위해 gap·inset 안 씀 */
+.ts { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; display: flex; align-items: center; justify-content: center; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; font-size: 16px; line-height: 1.4; text-align: left; overflow: hidden; -webkit-font-smoothing: antialiased; }
+.ts-box { width: 1640px; max-height: 1080px; }
+.ts-center .ts-box { text-align: center; }
+.ts-left .ts-box { text-align: left; }
+.ts-tag { display: inline-block; font-size: 3em; font-weight: 800; padding: .12em .7em; border-radius: 1em; margin-bottom: .7em; line-height: 1.3; }
+.ts-title { font-size: 7.5em; font-weight: 850; line-height: 1.18; letter-spacing: -.02em; word-break: keep-all; overflow-wrap: break-word; }
+.ts-body { font-size: 3.6em; font-weight: 600; line-height: 1.5; margin-top: .8em; word-break: keep-all; overflow-wrap: break-word; }
+.ts-navy { background: #16325c; color: #fff; } .ts-navy .ts-tag { background: #ffd23f; color: #16325c; } .ts-navy .ts-body { color: #d5e2f3; }
+.ts-white { background: #fff; color: #1b2430; } .ts-white .ts-tag { background: #2e8fd8; color: #fff; } .ts-white .ts-body { color: #4a5566; }
+.ts-sky { background: #e3f1fc; color: #10294d; } .ts-sky .ts-tag { background: #2e8fd8; color: #fff; } .ts-sky .ts-body { color: #33506f; }
+.ts-yellow { background: #ffd23f; color: #1a1a1a; } .ts-yellow .ts-tag { background: #1a1a1a; color: #ffd23f; } .ts-yellow .ts-body { color: #3d3200; }
+.ts-green { background: #1f9d6b; color: #fff; } .ts-green .ts-tag { background: #fff; color: #157150; } .ts-green .ts-body { color: #e2f6ec; }
+.ts-red { background: #c62828; color: #fff; } .ts-red .ts-tag { background: #fff; color: #c62828; } .ts-red .ts-body { color: #ffe3e0; }

@@ -152,7 +152,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   }
   function playable() {
     const now = /* @__PURE__ */ new Date();
-    return S.orderedSlides(channel).filter((s) => s.key && S.isPlayable(s, now, channel));
+    return S.orderedSlides(channel).filter((s) => S.hasMedia(s) && S.isPlayable(s, now, channel));
   }
   function pickNext() {
     const list = playable();
@@ -233,10 +233,10 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       const layer = (current == null ? void 0 : current.layer) === layers[0] ? layers[1] : layers[0];
       const old = current;
       freeLayer(layer);
-      const url = yield mediaUrl(s.key);
+      const url = s.type === "text" ? "" : yield mediaUrl(s.key);
       const fitMode = s.fit || st.fit;
       let el, video = null;
-      if (fitMode === "contain" && st.fitBg === "blur") {
+      if (s.type !== "text" && fitMode === "contain" && st.fitBg === "blur") {
         const bgUrl = s.type === "video" ? s.thumbKey ? yield mediaUrl(s.thumbKey) : "" : url;
         if (bgUrl) {
           const bg = new Image();
@@ -246,7 +246,14 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
           layer.appendChild(bg);
         }
       }
-      if (s.type === "video") {
+      if (s.type === "text") {
+        const box = document.createElement("div");
+        box.className = "media";
+        box.innerHTML = S.textSlideHtml(s);
+        layer.appendChild(box);
+        el = box;
+        S.fitText(box.firstChild);
+      } else if (s.type === "video") {
         video = document.createElement("video");
         video.className = "media fit-" + fitMode;
         video.playsInline = true;
