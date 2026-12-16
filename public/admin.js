@@ -134,7 +134,7 @@
   function setOn(ch, x, on) { ch.onSets = ch.onSets.filter((id) => id !== x.id); if (on) ch.onSets.push(x.id); }
   const setOnly = (ch, id) => (ch.onSets = [id]);
   // TV·미리보기·재생 계산용: 예전 모양(세트마다 on)으로 펼친 화면
-  const viewOf = (ch) => Object.assign(clone(ch), { sets: ch.sets.map((x) => ({ id: x.id, name: x.name, on: isOn(ch, x) })), slides: ch.slides });
+  const viewOf = (ch) => Object.assign(clone(ch), { sets: ch.sets.map((x) => ({ id: x.id, name: x.name, schedule: x.schedule, on: isOn(ch, x) })), slides: ch.slides });
 
   function sortBySets(ch) {
     const order = new Map(ch.sets.map((x, i) => [x.id, i]));
@@ -646,6 +646,14 @@
   }
 
   const collapsedSets = new Set();
+  const openSetSched = new Set(); // 기간·요일·시간 칸을 펼친 세트
+  // 세트 상태 글씨: 켜짐 / 꺼짐 / 켜짐이지만 지금은 기간·요일·시간이 아니라 쉬는 중
+  function setStateHtml(ch, x) {
+    if (!isOn(ch, x)) return '<span class="set-state">꺼짐</span>';
+    const rest = S.schedStatus(x.schedule, new Date());
+    return rest ? `<span class="set-state rest" title="세트는 켜져 있지만 정해 둔 기간·요일·시간이 아니라서 지금은 TV에 나오지 않아요">${ic('clock')} 켜짐 · ${esc(rest.label)}</span>`
+      : `<span class="set-state on">${ic('play')} 켜짐</span>`;
+  }
   let uploadSetId = null;
 
   function setsCardHtml(ch) {
@@ -658,9 +666,9 @@
         return `<div class="set-row ${isOn(ch, x) ? 'on' : ''}" data-set="${x.id}" style="--sc:${setColor(ch, x.id)}">
           <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
           <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${isOn(ch, x) ? 'checked' : ''}><span class="tg"></span><span class="sr">${esc(x.name)} 켜기</span></label>
-          <button class="set-name-btn" data-jump title="이 세트 슬라이드로 가기"><b>${esc(x.name)}</b></button>
+          <button class="set-name-btn" data-jump title="이 세트 슬라이드로 가기"><b>${esc(x.name)}</b>${S.scheduleText(x.schedule) ? `<small class="sched-mini">${ic('cal')} ${esc(S.scheduleText(x.schedule))}</small>` : ''}</button>
           <span class="muted small-text">슬라이드 ${n}개</span>
-          <span class="set-state ${isOn(ch, x) ? 'on' : ''}">${isOn(ch, x) ? ic('play') + ' 켜짐' : '꺼짐'}</span>
+          ${setStateHtml(ch, x)}
           ${ch.sets.length > 1 && !(isOn(ch, x) && onCount === 1) ? `<button class="btn small" data-solo>이 세트만 켜기</button>` : '<span></span>'}
         </div>`;
       }).join('')}</div>
@@ -703,11 +711,17 @@
             <button class="icon-btn" data-collapse title="${closed ? '펼치기' : '접기'}" aria-expanded="${!closed}">${ic(closed ? 'down' : 'up')}</button>
             <input class="set-name" value="${esc(x.name)}" data-setname maxlength="30" aria-label="세트 이름">
             <span class="muted small-text">${list.length}개</span>
-            <span class="set-state ${isOn(ch, x) ? 'on' : ''}">${isOn(ch, x) ? ic('play') + ' 켜짐' : '꺼짐'}</span>
+            ${setStateHtml(ch, x)}
+            <button class="sched-chip ${S.scheduleText(x.schedule) ? 'has' : ''}" data-setschedbtn aria-expanded="${openSetSched.has(x.id)}" title="이 세트를 보여 줄 기간·요일·시간">${ic('cal')} ${esc(S.scheduleText(x.schedule) || '기간·요일·시간')}</button>
             <span class="grow"></span>
             <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${isOn(ch, x) ? 'checked' : ''}><span class="tg"></span><span class="sr">켜기</span></label>
             <div class="menu-wrap"><button class="icon-btn" data-setmenu title="세트 메뉴">${ic('more')}</button></div>
           </div>
+          ${openSetSched.has(x.id) ? `<div class="set-sched" data-setsched="${x.id}">
+            <p class="note">이 세트의 슬라이드 <b>${list.length}개</b>에 모두 적용돼요. 슬라이드마다 정한 기간이 있으면 <b>둘 다 맞을 때만</b> 나와요. 비워 두면 늘 보여요.</p>
+            <div class="fields">${schedFields(schedOf(x), '마지막 날이 지나면 이 세트 전체가 TV에서 저절로 빠져요. 세트를 다시 켜고 끌 필요가 없어요.')}</div>
+            <div class="row" style="justify-content:flex-end">${S.scheduleText(x.schedule) ? '<button class="btn small ghost" data-schedreset>일정 모두 지우기</button>' : ''}<button class="btn small" data-schedclose>닫기</button></div>
+          </div>` : ''}
           ${closed ? '' : list.length ? `<div class="set-body">${list.map((sl, i) => slideHtml(sl, i, st, ch, list.length)).join('')}</div>`
             : `<div class="set-drop" data-set="${x.id}">이 세트에는 아직 슬라이드가 없어요. 위에서 ‘${esc(x.name)}’ 세트를 골라 올리거나, 다른 세트의 슬라이드를 여기로 끌어다 놓으세요.</div>`}
         </section>`;
@@ -846,6 +860,9 @@
       inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
     });
     $$('[data-setmenu]', p).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); showSetMenu(b, ch, setOf(b)); }));
+    $$('[data-setschedbtn]', p).forEach((b) => (b.onclick = () => { const id = setOf(b).id; openSetSched.has(id) ? openSetSched.delete(id) : openSetSched.add(id); renderPanel(); }));
+    $$('[data-schedclose]', p).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openSetSched.delete(setOf(b).id); renderPanel(); }));
+    $$('[data-schedreset]', p).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const x = setOf(b); x.schedule = {}; changed({ render: true }); toast(`‘${x.name}’ 세트는 이제 늘 보여요.`); }));
   }
 
   function showSetMenu(btn, ch, x) {
@@ -856,6 +873,7 @@
     m.className = 'menu';
     m.innerHTML = `
       ${ch.sets.length > 1 ? `<button data-m="solo">${ic('play')} 이 세트만 켜기</button>` : ''}
+      <button data-m="sched">${ic('cal')} 기간·요일·시간 정하기</button>
       <button data-m="rename">${ic('text')} 이름 바꾸기</button>
       <button data-m="dup">${ic('copy')} 세트 복제 (슬라이드 포함)</button>
       <hr>
@@ -874,9 +892,10 @@
       closeMenu();
       const act = b.dataset.m;
       if (act === 'solo') { setOnly(ch, x.id); changed({ render: true }); toast(`이제 ‘${x.name}’ 세트만 나와요.`); }
+      if (act === 'sched') { openSetSched.add(x.id); renderPanel(); document.getElementById('sec-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       if (act === 'rename') { const inp = document.querySelector(`#sec-${x.id} [data-setname]`); if (inp) { inp.focus(); inp.select(); } }
       if (act === 'dup') {
-        const y = { id: 'set-' + uid(), name: x.name + ' 복사본' };
+        const y = { id: 'set-' + uid(), name: x.name + ' 복사본', schedule: clone(x.schedule || {}) };
         ch.sets.splice(i + 1, 0, y);
         slidesIn(ch, x.id).forEach((sl) => ch.slides.push({ ...clone(sl), id: uid(), setId: y.id }));
         sortBySets(ch);
@@ -907,7 +926,7 @@
   }
 
   function slideHtml(s, i, st, ch, total) {
-    const status = S.slideStatus(s, new Date(), { sets: ch.sets.map((x) => ({ id: x.id, on: isOn(ch, x) })) });
+    const status = S.slideStatus(s, new Date(), { sets: ch.sets.map((x) => ({ id: x.id, schedule: x.schedule, on: isOn(ch, x) })) });
     const ratio = s.w && s.h ? s.w / s.h : 16 / 9;
     const off169 = Math.abs(ratio - 16 / 9) > 0.03;
     const fitMode = s.fit || st.fit;
@@ -961,14 +980,50 @@
            <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
         : `<div class="field"><label for="sec-${s.id}">보여 주는 시간</label><div class="row"><input id="sec-${s.id}" class="inp num" type="number" min="2" max="600" placeholder="${st.interval}" value="${s.seconds || ''}" data-sf="seconds"> 초 <span class="muted small-text">비우면 기본 ${st.interval}초</span></div></div>`}
       <div class="field"><span class="lbl">화면 맞춤</span>${segSlide('fit', s.fit ?? null, [[null, `기본 (${st.fit === 'cover' ? '꽉 채우기' : '전체 보이기'})`], ['contain', '전체 보이기'], ['cover', '꽉 채우기']])}</div>
-      <div class="field"><span class="lbl">보여 줄 기간</span>
-        <div class="row"><input type="date" class="inp date" data-sc="from" value="${sc.from || ''}" aria-label="시작일"> ~ <input type="date" class="inp date" data-sc="to" value="${sc.to || ''}" aria-label="마지막 날">
-        <button class="btn small" data-quick="week">이번 주까지</button><button class="btn small" data-quick="month">이번 달까지</button>${sc.from || sc.to ? '<button class="btn small ghost" data-quick="clear">기간 지우기</button>' : ''}</div></div>
-      <div class="hint field"><span></span><span class="hint" style="margin:0">마지막 날이 지나면 TV에서 저절로 빠져요. 비워 두면 늘 보여요.</span></div>
-      <div class="field"><span class="lbl">요일</span><div class="row">${daysHtml('data-sdays', sc.days, true)}<button class="btn small ghost" data-quick="weekday">평일만</button><button class="btn small ghost" data-quick="everyday">매일</button></div></div>
-      <div class="field"><span class="lbl">시간</span><div class="row"><input type="time" class="inp time" data-sc="start" value="${sc.start || ''}" aria-label="시작 시각"> ~ <input type="time" class="inp time" data-sc="end" value="${sc.end || ''}" aria-label="끝 시각">${sc.start || sc.end ? '<button class="btn small ghost" data-quick="notime">하루 종일</button>' : '<span class="muted small-text">비우면 하루 종일</span>'}</div></div>
+      ${schedFields(sc, '마지막 날이 지나면 TV에서 저절로 빠져요. 비워 두면 늘 보여요.')}
     </div>`;
   }
+
+  // 보여 줄 기간·요일·시간 입력칸 (슬라이드·세트 함께 씀)
+  function schedFields(sc, note) {
+    return `      <div class="field"><span class="lbl">보여 줄 기간</span>
+        <div class="row"><input type="date" class="inp date" data-sc="from" value="${sc.from || ''}" aria-label="시작일"> ~ <input type="date" class="inp date" data-sc="to" value="${sc.to || ''}" aria-label="마지막 날">
+        <button class="btn small" data-quick="today">오늘만</button><button class="btn small" data-quick="week">이번 주까지</button><button class="btn small" data-quick="month">이번 달까지</button>${sc.from || sc.to ? '<button class="btn small ghost" data-quick="clear">기간 지우기</button>' : ''}</div></div>
+      <div class="hint field"><span></span><span class="hint" style="margin:0">${note}</span></div>
+      <div class="field"><span class="lbl">요일</span><div class="row">${daysHtml('data-sdays', sc.days, true)}<button class="btn small ghost" data-quick="weekday">평일만</button><button class="btn small ghost" data-quick="everyday">매일</button></div></div>
+      <div class="field"><span class="lbl">시간</span><div class="row"><input type="time" class="inp time" data-sc="start" value="${sc.start || ''}" aria-label="시작 시각"> ~ <input type="time" class="inp time" data-sc="end" value="${sc.end || ''}" aria-label="끝 시각">${sc.start || sc.end ? '<button class="btn small ghost" data-quick="notime">하루 종일</button>' : '<span class="muted small-text">비우면 하루 종일</span>'}</div></div>`;
+  }
+  // 위 입력칸에서 바뀐 값을 일정(sc)에 반영. 처리했으면 true
+  function editSched(sc, e) {
+    const scf = e.target.dataset && e.target.dataset.sc;
+    if (e.type === 'change' && scf) {
+      sc[scf] = e.target.value || '';
+      if (sc.from && sc.to && sc.from > sc.to) { toast('마지막 날이 시작일보다 빨라서 두 날짜를 바꿨어요.'); [sc.from, sc.to] = [sc.to, sc.from]; }
+      return true;
+    }
+    if (e.type !== 'click') return false;
+    const btn = e.target.closest('button');
+    if (!btn) return false;
+    if (btn.dataset.day !== undefined) {
+      const d = Number(btn.dataset.day);
+      const set = new Set(sc.days || []);
+      set.has(d) ? set.delete(d) : set.add(d);
+      sc.days = set.size === 7 ? [] : [...set].sort();
+      return true;
+    }
+    const q = btn.dataset.quick;
+    if (!q) return false;
+    const t = new Date();
+    if (q === 'week') { const e2 = new Date(t); e2.setDate(t.getDate() + ((5 - t.getDay() + 7) % 7)); sc.to = S.ymd(e2); if (!sc.from) sc.from = S.ymd(t); }
+    if (q === 'today') { sc.from = sc.to = S.ymd(t); }
+    if (q === 'month') { sc.to = S.ymd(new Date(t.getFullYear(), t.getMonth() + 1, 0)); if (!sc.from) sc.from = S.ymd(t); }
+    if (q === 'clear') { sc.from = ''; sc.to = ''; }
+    if (q === 'weekday') sc.days = [1, 2, 3, 4, 5];
+    if (q === 'everyday') sc.days = [];
+    if (q === 'notime') { sc.start = ''; sc.end = ''; }
+    return true;
+  }
+  const schedOf = (x) => (x.schedule = x.schedule || {});
 
   function findSlide(el) {
     const row = el.closest('.slide');
@@ -1009,21 +1064,21 @@
     }, true);
     list.addEventListener('change', (e) => {
       if (e.target.matches('input[data-sel]')) return;
+      const sp = e.target.closest('.set-sched');
+      if (sp) { if (editSched(schedOf(setById(cur(), sp.dataset.setsched)), e)) changed({ render: true }); return; }
       const { s } = findSlide(e.target);
       if (!s) return;
       const f = e.target.dataset.sf, scf = e.target.dataset.sc;
       if (f === 'enabled') { s.enabled = e.target.checked; changed({ render: true }); }
       else if (f === 'name') { s.name = e.target.value.trim() || s.name; changed(); }
       else if (f === 'seconds') { const v = Math.round(Number(e.target.value)); s.seconds = v >= 2 ? Math.min(600, v) : null; changed({ render: true }); }
-      else if (scf) {
-        s.schedule[scf] = e.target.value || '';
-        if (s.schedule.from && s.schedule.to && s.schedule.from > s.schedule.to) { toast('마지막 날이 시작일보다 빨라서 두 날짜를 바꿨어요.'); [s.schedule.from, s.schedule.to] = [s.schedule.to, s.schedule.from]; }
-        changed({ render: true });
-      }
+      else if (scf) { editSched(schedOf(s), e); changed({ render: true }); }
     });
     list.addEventListener('keydown', (e) => { if (e.target.classList.contains('s-name') && e.key === 'Enter') e.target.blur(); });
     // 버튼
     list.addEventListener('click', async (e) => {
+      const sp = e.target.closest('.set-sched');
+      if (sp) { if (editSched(schedOf(setById(cur(), sp.dataset.setsched)), e)) changed({ render: true }); return; }
       const { ch, i, s, row } = findSlide(e.target);
       if (!s) return;
       const btn = e.target.closest('button, [data-act]');
@@ -1033,26 +1088,7 @@
         changed({ render: true });
         return;
       }
-      if (btn.dataset.day !== undefined) {
-        const d = Number(btn.dataset.day);
-        const set = new Set(s.schedule.days || []);
-        set.has(d) ? set.delete(d) : set.add(d);
-        s.schedule.days = set.size === 7 ? [] : [...set].sort();
-        changed({ render: true });
-        return;
-      }
-      const q = btn.dataset.quick;
-      if (q) {
-        const t = new Date();
-        if (q === 'week') { const e2 = new Date(t); e2.setDate(t.getDate() + ((5 - t.getDay() + 7) % 7)); s.schedule.to = S.ymd(e2); if (!s.schedule.from) s.schedule.from = S.ymd(t); }
-        if (q === 'month') { s.schedule.to = S.ymd(new Date(t.getFullYear(), t.getMonth() + 1, 0)); if (!s.schedule.from) s.schedule.from = S.ymd(t); }
-        if (q === 'clear') { s.schedule.from = ''; s.schedule.to = ''; }
-        if (q === 'weekday') s.schedule.days = [1, 2, 3, 4, 5];
-        if (q === 'everyday') s.schedule.days = [];
-        if (q === 'notime') { s.schedule.start = ''; s.schedule.end = ''; }
-        changed({ render: true });
-        return;
-      }
+      if (editSched(schedOf(s), e)) { changed({ render: true }); return; }
       const act = btn.dataset.act;
       if (act === 'preview') previewSlide(s.id);
       if (act === 'detail') { openDetails.has(s.id) ? openDetails.delete(s.id) : openDetails.add(s.id); renderPanel(); }

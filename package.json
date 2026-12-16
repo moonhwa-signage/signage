@@ -1,6 +1,6 @@
 {
   "name": "signage",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "private": true,
   "description": "학교용 사이니지 웹앱 (Cloudflare Workers + R2)",
   "scripts": {

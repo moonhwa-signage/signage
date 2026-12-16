@@ -111,7 +111,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   function neededKeys() {
     const keys = /* @__PURE__ */ new Set();
     for (const s of (channel == null ? void 0 : channel.slides) || []) if (s.key && s.enabled !== false) {
-      const stt = S.slideStatus(s).code;
+      const stt = S.slideStatus(s, /* @__PURE__ */ new Date(), channel).code;
       if (stt !== "ended") keys.add(s.key);
     }
     if (st.logo.show && st.logo.key) keys.add(st.logo.key);
@@ -596,7 +596,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       const st2 = yield (yield fetch("/demo/state.json", { cache: "no-store" })).json();
       const ch = st2.channels.filter((x) => x.code === c)[0];
       const on = ch.onSets || [];
-      return Object.assign({}, ch, { sets: st2.library.sets.map((x) => ({ id: x.id, name: x.name, on: on.indexOf(x.id) >= 0 })), slides: st2.library.slides });
+      return Object.assign({}, ch, { sets: st2.library.sets.map((x) => ({ id: x.id, name: x.name, schedule: x.schedule, on: on.indexOf(x.id) >= 0 })), slides: st2.library.slides });
     });
   }
   function poll() {

@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.7.1";
+  const APP_VERSION = "1.7.2";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -118,16 +118,22 @@ var __spreadValues = (a, b) => {
     for (const st of setsOf(ch)) for (const s of ch && ch.slides || []) if (setFor(ch, s) === st) out.push(s);
     return out;
   }
-  function slideStatus(s, now = /* @__PURE__ */ new Date(), ch = null) {
-    if (s.enabled === false) return { code: "off", label: "\uAEBC \uB460" };
-    if (ch && setFor(ch, s).on === false) return { code: "setOff", label: "\uC138\uD2B8 \uAEBC\uC9D0" };
-    const sc = s.schedule || {};
+  function schedStatus(sc, now) {
+    if (!sc) return null;
     const today = ymd(now);
     if (sc.to && today > sc.to) return { code: "ended", label: "\uAE30\uAC04 \uB05D\uB0A8" };
     if (sc.from && today < sc.from) return { code: "waiting", label: "".concat(Number(sc.from.slice(5, 7)), "/").concat(Number(sc.from.slice(8)), "\uBD80\uD130") };
-    if (sc.days && sc.days.length && sc.days.length < 7 && !sc.days.includes(now.getDay())) return { code: "notToday", label: "\uC624\uB298\uC740 \uC27C" };
+    if (sc.days && sc.days.length && sc.days.length < 7 && sc.days.indexOf(now.getDay()) < 0) return { code: "notToday", label: "\uC624\uB298\uC740 \uC27C" };
     if (!inTime(now, sc.start, sc.end)) return { code: "notNow", label: "".concat(sc.start || "00:00", "~").concat(sc.end || "24:00") };
-    return { code: "playing", label: "\uC7AC\uC0DD \uC911" };
+    return null;
+  }
+  function slideStatus(s, now = /* @__PURE__ */ new Date(), ch = null) {
+    if (s.enabled === false) return { code: "off", label: "\uAEBC \uB460" };
+    const set = ch ? setFor(ch, s) : null;
+    if (set && set.on === false) return { code: "setOff", label: "\uC138\uD2B8 \uAEBC\uC9D0" };
+    const ss = set ? schedStatus(set.schedule, now) : null;
+    if (ss) return { code: ss.code, label: "\uC138\uD2B8 " + ss.label, bySet: true };
+    return schedStatus(s.schedule, now) || { code: "playing", label: "\uC7AC\uC0DD \uC911" };
   }
   const isPlayable = (s, now, ch) => slideStatus(s, now || /* @__PURE__ */ new Date(), ch).code === "playing";
   function scheduleText(sc) {
@@ -207,5 +213,5 @@ var __spreadValues = (a, b) => {
     const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16) || 0;
     return "rgba(".concat(n >> 16 & 255, ",").concat(n >> 8 & 255, ",").concat(n & 255, ",").concat(Math.max(0, Math.min(100, opacityPct)) / 100, ")");
   }
-  g.Signage = { shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

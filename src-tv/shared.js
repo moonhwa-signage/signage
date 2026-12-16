@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.7.1';
+  const APP_VERSION = '1.7.2';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -94,16 +94,23 @@
     return out;
   }
 
-  function slideStatus(s, now = new Date(), ch = null) {
-    if (s.enabled === false) return { code: 'off', label: '꺼 둠' };
-    if (ch && setFor(ch, s).on === false) return { code: 'setOff', label: '세트 꺼짐' };
-    const sc = s.schedule || {};
+  // 기간·요일·시간 검사 (슬라이드·세트 함께 씀). 지금 보여 줄 때면 null
+  function schedStatus(sc, now) {
+    if (!sc) return null;
     const today = ymd(now);
     if (sc.to && today > sc.to) return { code: 'ended', label: '기간 끝남' };
     if (sc.from && today < sc.from) return { code: 'waiting', label: `${Number(sc.from.slice(5, 7))}/${Number(sc.from.slice(8))}부터` };
-    if (sc.days && sc.days.length && sc.days.length < 7 && !sc.days.includes(now.getDay())) return { code: 'notToday', label: '오늘은 쉼' };
+    if (sc.days && sc.days.length && sc.days.length < 7 && sc.days.indexOf(now.getDay()) < 0) return { code: 'notToday', label: '오늘은 쉼' };
     if (!inTime(now, sc.start, sc.end)) return { code: 'notNow', label: `${sc.start || '00:00'}~${sc.end || '24:00'}` };
-    return { code: 'playing', label: '재생 중' };
+    return null;
+  }
+  function slideStatus(s, now = new Date(), ch = null) {
+    if (s.enabled === false) return { code: 'off', label: '꺼 둠' };
+    const set = ch ? setFor(ch, s) : null;
+    if (set && set.on === false) return { code: 'setOff', label: '세트 꺼짐' };
+    const ss = set ? schedStatus(set.schedule, now) : null; // 세트에 정한 기간·요일·시간
+    if (ss) return { code: ss.code, label: '세트 ' + ss.label, bySet: true };
+    return schedStatus(s.schedule, now) || { code: 'playing', label: '재생 중' };
   }
   const isPlayable = (s, now, ch) => slideStatus(s, now || new Date(), ch).code === 'playing';
 
@@ -186,5 +193,5 @@
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(100, opacityPct)) / 100})`;
   }
 
-  g.Signage = { shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

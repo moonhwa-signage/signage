@@ -393,3 +393,16 @@ body.dragging-slides * { cursor: grabbing !important; }
 .dev-id { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 8px; background: #ffd23f; color: #1a1a1a; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .dev-id b { font-size: 17px; letter-spacing: .05em; }
 .btn.flashing { background: #fff4c2; border-color: #f0d77a; color: #5a4300; }
+
+/* ---------- 세트 일정(기간·요일·시간) ---------- */
+.sched-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 10px; border-radius: 999px; border: 1px dashed #b9c3cf; background: #fff; color: var(--ink-3); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sched-chip:hover { border-color: var(--navy); color: var(--navy); }
+.sched-chip.has { border-style: solid; border-color: #9cc3ea; background: #eaf4fd; color: #1f5a92; }
+.sched-chip[aria-expanded="true"] { border-color: var(--navy); }
+.set-sched { padding: 14px 16px; border-bottom: 1px solid var(--line); background: #f8fbfe; display: grid; gap: 12px; }
+.set-sched .note { margin: 0; }
+.set-state.rest { color: var(--warn); }
+.set-name-btn { text-align: left; }
+.sched-mini { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #1f5a92; margin-top: 1px; }
+.sched-mini svg { width: 12px; height: 12px; }
+@media (max-width: 760px) { .sched-chip { order: 9; } }

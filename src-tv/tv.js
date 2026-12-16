@@ -86,7 +86,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   function neededKeys() {
     const keys = new Set();
     for (const s of channel?.slides || []) if (s.key && s.enabled !== false) {
-      const stt = S.slideStatus(s).code;
+      const stt = S.slideStatus(s, new Date(), channel).code;
       if (stt !== 'ended') keys.add(s.key);
     }
     if (st.logo.show && st.logo.key) keys.add(st.logo.key);
@@ -481,7 +481,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     const st = await (await fetch('/demo/state.json', { cache: 'no-store' })).json();
     const ch = st.channels.filter((x) => x.code === c)[0];
     const on = ch.onSets || [];
-    return Object.assign({}, ch, { sets: st.library.sets.map((x) => ({ id: x.id, name: x.name, on: on.indexOf(x.id) >= 0 })), slides: st.library.slides });
+    return Object.assign({}, ch, { sets: st.library.sets.map((x) => ({ id: x.id, name: x.name, schedule: x.schedule, on: on.indexOf(x.id) >= 0 })), slides: st.library.slides });
   }
   async function poll() {
     if (!code) return;
