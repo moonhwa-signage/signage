@@ -387,3 +387,9 @@ body.dragging-slides * { cursor: grabbing !important; }
 .top-right a.btn { text-decoration: none; }
 
 .login-box .form-err:empty { display: none; }
+
+/* TV ID */
+.dev-name-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.dev-id { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 8px; background: #ffd23f; color: #1a1a1a; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.dev-id b { font-size: 17px; letter-spacing: .05em; }
+.btn.flashing { background: #fff4c2; border-color: #f0d77a; color: #5a4300; }

@@ -106,6 +106,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     renderTicker();
     renderCorners();
     renderTag();
+    renderFlash();
     checkSleep();
     if (!sleeping) {
       if (!current) next();
@@ -361,13 +362,16 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   }
 
   /* ---------- 왼쪽 위 TV 이름·코드 ---------- */
-  let previewName = '';
+  let previewName = '', previewId = '';
   function renderTag() {
     const el = $('#tvTag');
     if (!channel || st.tvTag === false) { el.hidden = true; return; }
     const dev = !PREVIEW && channel.devices ? channel.devices[deviceId()] : null;
     const name = PREVIEW ? previewName : dev && dev.name;
-    el.textContent = (name ? name + ' · ' : '') + (channel.code || code);
+    const sid = PREVIEW ? previewId : S.shortId(deviceId());
+    el.innerHTML = '';
+    if (sid) { const b = document.createElement('b'); b.textContent = 'TV ' + sid; el.appendChild(b); }
+    el.appendChild(document.createTextNode((name ? name + ' · ' : '') + (channel.code || code)));
     el.classList.toggle('under-ticker', !!(st.ticker.show && S.tickerLines(st.ticker).length && st.ticker.pos === 'top'));
     el.hidden = false;
   }
@@ -444,6 +448,22 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   }
   setInterval(checkSleep, 30 * 1000);
 
+  /* ---------- 관리 화면에서 [TV에 크게 띄우기]를 누르면 이 TV의 ID를 화면 가득 보여 줌 ---------- */
+  let flashT = null;
+  function renderFlash() {
+    const el = $('#idFlash');
+    if (!el || PREVIEW || !channel) return;
+    const dev = channel.devices ? channel.devices[deviceId()] : null;
+    const left = dev && dev.flash ? new Date(dev.flash).getTime() - Date.now() : 0;
+    clearTimeout(flashT);
+    if (left > 0 && left < 10 * 60e3) {
+      $('#idFlashId').textContent = S.shortId(deviceId());
+      $('#idFlashName').textContent = (dev.name ? dev.name + ' · ' : '') + '화면 코드 ' + (channel.code || code);
+      el.hidden = false;
+      flashT = setTimeout(renderFlash, left + 200);
+    } else el.hidden = true;
+  }
+
   /* ---------- 이 TV의 고유 번호 (관리 화면 [TV 연결]에서 TV마다 세트를 고를 때 씀) ---------- */
   let myId = '';
   function deviceId() {
@@ -494,6 +514,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   /* ---------- 처음 연결 화면 ---------- */
   function showSetup(msg) {
     $('#setup').hidden = false;
+    const sid = $('#setupId'); if (sid) sid.textContent = 'TV ID ' + S.shortId(deviceId());
     $('#setupErr').textContent = msg || '';
     const inp = $('#codeInput');
     inp.value = code || '';
@@ -556,7 +577,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     addEventListener('message', (e) => {
       if (e.origin !== location.origin) return;
       const d = e.data || {};
-      if (d.type === 'channel') { forcedSleepPreview = !!d.sleepPreview; previewName = d.deviceName || ''; apply(d.channel); }
+      if (d.type === 'channel') { forcedSleepPreview = !!d.sleepPreview; previewName = d.deviceName || ''; previewId = d.deviceId ? S.shortId(d.deviceId) : ''; apply(d.channel); }
       if (d.type === 'goto') {
         const s = (channel?.slides || []).find((x) => x.id === d.id);
         if (s && !sleeping) { clearTimers(); show(s); }

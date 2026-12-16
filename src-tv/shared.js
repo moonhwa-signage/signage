@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.7.0';
+  const APP_VERSION = '1.7.1';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -158,6 +158,18 @@
     return String((tk && tk.text) || '').split('\n').map((x) => x.trim()).filter(Boolean);
   }
 
+  // TV ID: 이 TV의 고유 번호(길고 복잡함)를 사람이 읽기 쉬운 4글자로 줄임. 헷갈리는 글자(0·O·1·I·L) 뺌
+  function shortId(id) {
+    if (!id) return '';
+    const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let h = 2166136261;
+    for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul ? Math.imul(h, 16777619) : (h * 16777619) | 0; }
+    h = h >>> 0;
+    let out = '';
+    for (let i = 0; i < 4; i++) { out += abc[h % abc.length]; h = Math.floor(h / abc.length); }
+    return out;
+  }
+
   function clockText(now, st) {
     let h = now.getHours();
     const m = pad(now.getMinutes()), s = pad(now.getSeconds());
@@ -174,5 +186,5 @@
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(100, opacityPct)) / 100})`;
   }
 
-  g.Signage = { tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

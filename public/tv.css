@@ -93,3 +93,12 @@ body.idle { cursor: none; }
 .setup-err { color: #ff9b9b !important; min-height: 1.6em; margin: 16px 0 0 !important; }
 .setup-sub { font-size: 15px !important; color: #8fa3c0 !important; margin-top: 8px !important; }
 .setup-credit { font-size: 14px !important; color: #6f84a3 !important; margin: 40px 0 0 !important; }
+
+/* TV ID */
+#tvTag b { display: inline-block; margin: 0 8px 0 -6px; padding: 0 7px; border-radius: 4px; background: #ffd23f; color: #1a1a1a; font-weight: 800; letter-spacing: .04em; }
+#idFlash { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: #0f1b2d; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+#idFlash small { font-size: 44px; color: #c9d4e5; font-weight: 600; }
+#idFlash b { font-size: 300px; line-height: 1.1; font-weight: 900; letter-spacing: .08em; color: #ffd23f; margin: 10px 0 20px; }
+#idFlash span { font-size: 48px; font-weight: 700; }
+.setup-id { display: inline-block; font-size: 22px !important; font-weight: 800; color: #1a1a1a !important; background: #ffd23f; border-radius: 8px; padding: 2px 14px; margin: 18px 0 8px !important; letter-spacing: .04em; }
+.setup-id:empty { display: none; }

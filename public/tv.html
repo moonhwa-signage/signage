@@ -8,7 +8,7 @@
 <title>사이니지 화면</title>
 <link rel="icon" href="/icon.svg">
 <link rel="manifest" href="/manifest-tv.json">
-<link rel="stylesheet" href="/tv.css?v=1.7.0">
+<link rel="stylesheet" href="/tv.css?v=1.7.1">
 </head>
 <body>
 <div id="viewport">
@@ -19,6 +19,7 @@
     <div id="tvTag" hidden></div>
     <div id="ticker" hidden><div class="ticker-in"></div></div>
     <div id="sleep" hidden><img id="sleepImg" alt=""><div id="sleepClock"></div></div>
+    <div id="idFlash" hidden><small>이 TV의 ID</small><b id="idFlashId"></b><span id="idFlashName"></span></div>
   </div>
 </div>
 
@@ -34,12 +35,13 @@
       <button type="submit">연결하기</button>
     </form>
     <p id="setupErr" class="setup-err" role="alert"></p>
+    <p class="setup-id" id="setupId"></p>
     <p class="setup-sub">한 번 연결하면 이 기기가 코드를 기억해서, 다음부터는 주소만 열면 바로 재생돼요.</p>
     <p class="setup-credit">제작자 yourjune · 오류 및 기능 개선 제보, 사용 신청 yourjune@dje.go.kr</p>
   </div>
 </section>
 
-<script src="/shared.js?v=1.7.0"></script>
-<script src="/tv.js?v=1.7.0"></script>
+<script src="/shared.js?v=1.7.1"></script>
+<script src="/tv.js?v=1.7.1"></script>
 </body>
 </html>

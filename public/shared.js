@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.7.0";
+  const APP_VERSION = "1.7.1";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -174,6 +174,22 @@ var __spreadValues = (a, b) => {
     if (tk && Array.isArray(tk.items)) return tk.items.filter((x) => x && x.on !== false && String(x.text || "").trim()).map((x) => String(x.text).trim());
     return String(tk && tk.text || "").split("\n").map((x) => x.trim()).filter(Boolean);
   }
+  function shortId(id) {
+    if (!id) return "";
+    const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    let h = 2166136261;
+    for (let i = 0; i < id.length; i++) {
+      h ^= id.charCodeAt(i);
+      h = Math.imul ? Math.imul(h, 16777619) : h * 16777619 | 0;
+    }
+    h = h >>> 0;
+    let out = "";
+    for (let i = 0; i < 4; i++) {
+      out += abc[h % abc.length];
+      h = Math.floor(h / abc.length);
+    }
+    return out;
+  }
   function clockText(now, st) {
     let h = now.getHours();
     const m = pad(now.getMinutes()), s = pad(now.getSeconds());
@@ -191,5 +207,5 @@ var __spreadValues = (a, b) => {
     const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16) || 0;
     return "rgba(".concat(n >> 16 & 255, ",").concat(n >> 8 & 255, ",").concat(n & 255, ",").concat(Math.max(0, Math.min(100, opacityPct)) / 100, ")");
   }
-  g.Signage = { tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

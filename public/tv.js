@@ -129,6 +129,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     renderTicker();
     renderCorners();
     renderTag();
+    renderFlash();
     checkSleep();
     if (!sleeping) {
       if (!current) next();
@@ -456,7 +457,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     const r = (n) => Math.round(n);
     weatherEl.innerHTML = "".concat(S.weatherSvg(w.icon), '<span class="w-temp">').concat(r(weatherData.temp), '\xB0</span><span class="w-sub">').concat(st.weather.place, " ").concat(w.text).concat(st.weather.minmax && weatherData.max != null ? "<br>\uCD5C\uC800 ".concat(r(weatherData.min), "\xB0 \xB7 \uCD5C\uACE0 ").concat(r(weatherData.max), "\xB0") : "", "</span>");
   }
-  let previewName = "";
+  let previewName = "", previewId = "";
   function renderTag() {
     const el = $("#tvTag");
     if (!channel || st.tvTag === false) {
@@ -465,7 +466,14 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     }
     const dev = !PREVIEW && channel.devices ? channel.devices[deviceId()] : null;
     const name = PREVIEW ? previewName : dev && dev.name;
-    el.textContent = (name ? name + " \xB7 " : "") + (channel.code || code);
+    const sid = PREVIEW ? previewId : S.shortId(deviceId());
+    el.innerHTML = "";
+    if (sid) {
+      const b = document.createElement("b");
+      b.textContent = "TV " + sid;
+      el.appendChild(b);
+    }
+    el.appendChild(document.createTextNode((name ? name + " \xB7 " : "") + (channel.code || code)));
     el.classList.toggle("under-ticker", !!(st.ticker.show && S.tickerLines(st.ticker).length && st.ticker.pos === "top"));
     el.hidden = false;
   }
@@ -553,6 +561,20 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     });
   }
   setInterval(checkSleep, 30 * 1e3);
+  let flashT = null;
+  function renderFlash() {
+    const el = $("#idFlash");
+    if (!el || PREVIEW || !channel) return;
+    const dev = channel.devices ? channel.devices[deviceId()] : null;
+    const left = dev && dev.flash ? new Date(dev.flash).getTime() - Date.now() : 0;
+    clearTimeout(flashT);
+    if (left > 0 && left < 10 * 6e4) {
+      $("#idFlashId").textContent = S.shortId(deviceId());
+      $("#idFlashName").textContent = (dev.name ? dev.name + " \xB7 " : "") + "\uD654\uBA74 \uCF54\uB4DC " + (channel.code || code);
+      el.hidden = false;
+      flashT = setTimeout(renderFlash, left + 200);
+    } else el.hidden = true;
+  }
   let myId = "";
   function deviceId() {
     if (myId) return myId;
@@ -623,6 +645,8 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   }
   function showSetup(msg) {
     $("#setup").hidden = false;
+    const sid = $("#setupId");
+    if (sid) sid.textContent = "TV ID " + S.shortId(deviceId());
     $("#setupErr").textContent = msg || "";
     const inp = $("#codeInput");
     inp.value = code || "";
@@ -725,6 +749,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       if (d.type === "channel") {
         forcedSleepPreview = !!d.sleepPreview;
         previewName = d.deviceName || "";
+        previewId = d.deviceId ? S.shortId(d.deviceId) : "";
         apply(d.channel);
       }
       if (d.type === "goto") {

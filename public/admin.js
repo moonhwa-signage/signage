@@ -326,7 +326,7 @@
     if (!previewReady || !state) return;
     clearTimeout(previewT);
     const view = previewDevice ? S.forDevice(viewOf(cur()), previewDevice) : viewOf(cur());
-    const send = () => frame.contentWindow.postMessage({ type: 'channel', channel: clone(view), sleepPreview: $('#sleepPreview').checked, deviceName: previewDevice ? previewLabel : '' }, location.origin);
+    const send = () => frame.contentWindow.postMessage({ type: 'channel', channel: clone(view), sleepPreview: $('#sleepPreview').checked, deviceName: previewDevice ? ((cur().devices || {})[previewDevice] || {}).name || '' : '', deviceId: previewDevice || '' }, location.origin);
     const tag = $('#previewAs');
     if (tag) { tag.hidden = !previewDevice; tag.innerHTML = previewDevice ? `‘${esc(previewLabel)}’ 기준으로 보는 중 <button class="btn small ghost" id="previewReset">원래대로</button>` : ''; const rb = $('#previewReset'); if (rb) rb.onclick = () => { previewDevice = null; pushPreview(true); }; }
     now ? send() : (previewT = setTimeout(send, 150));
@@ -1552,10 +1552,13 @@
         <div class="dev-top">
           <span class="dot ${fresh ? (d.sleeping ? 'sleep' : 'on') : ''}" title="${stt}"></span>
           <div class="dev-info">
-            <input class="inp dev-name" data-devname value="${esc(cfg.name || '')}" placeholder="TV 이름 (예: 1층 현관 TV)" maxlength="30" aria-label="TV 이름">
+            <div class="dev-name-row"><span class="dev-id" title="이 TV의 ID · TV 화면 왼쪽 위에도 같은 ID가 보여요">TV <b>${S.shortId(d.deviceId)}</b></span><input class="inp dev-name" data-devname value="${esc(cfg.name || '')}" placeholder="TV 이름 (예: 1층 현관 TV)" maxlength="30" aria-label="TV 이름"></div>
             <div class="muted small-text"><b class="${fresh ? 'ok-text' : ''}">${stt}</b> · 마지막 신호 ${ago(d.at)} · ${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app ? ` · 앱 v${esc(d.app)}${d.app !== S.APP_VERSION ? ' → 곧 새 버전으로 바뀌어요' : ''}` : ''}</div>
           </div>
           <div class="row" style="gap:4px">
+            ${fresh ? (cfg.flash && new Date(cfg.flash) > Date.now()
+              ? `<button class="btn small flashing" data-flash="off" title="TV 화면에 ID를 크게 띄우는 중이에요. 누르면 멈춰요">ID 띄우는 중 · 멈추기</button>`
+              : `<button class="btn small" data-flash="on" title="이 TV 화면에 ID를 4분 동안 크게 띄워요">ID를 TV에 크게 띄우기</button>`) : ''}
             <button class="btn small" data-devprev title="오른쪽 미리보기를 이 TV 기준으로">${ic('eye')} 미리보기</button>
             ${fresh ? '' : `<button class="btn small ghost" data-forget>목록에서 빼기</button>`}
           </div>
@@ -1626,10 +1629,19 @@
       if (previewDevice === id) pushPreview(true);
       toast('저장했어요. 이 TV에는 1~2분 안에 반영돼요.');
     }));
+    $$('[data-flash]', box).forEach((b) => (b.onclick = () => {
+      const id = devOf(b), c = devCfg(ch, id);
+      if (b.dataset.flash === 'on') {
+        c.flash = new Date(Date.now() + 4 * 60e3).toISOString();
+        toast(`1~2분 안에 그 TV 화면에 ‘TV ${S.shortId(id)}’가 크게 나와요(4분 동안).`);
+        setTimeout(drawDevices, 4 * 60e3 + 500);
+      } else { delete c.flash; toast('멈췄어요. 1~2분 안에 원래 화면으로 돌아가요.'); }
+      changed(); drawDevices();
+    }));
     $$('[data-devprev]', box).forEach((b) => (b.onclick = () => {
       const id = devOf(b), c = (ch.devices || {})[id];
       previewDevice = id;
-      previewLabel = c && c.name ? c.name : '이 TV';
+      previewLabel = (c && c.name ? c.name + ' · ' : '') + 'TV ' + S.shortId(id);
       pushPreview(true);
       $('.preview-col')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }));
