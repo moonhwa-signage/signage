@@ -544,3 +544,27 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .peek-cap b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .peek-cap span { flex: none; color: var(--ink-3); font-size: 12px; margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .peek { transition: none; transform: none; } }
+
+/* ---------- 글자로 공지 만들기: 한 줄짜리 단독 메뉴 (사진 올리기의 파랑과 구별되는 노랑) ---------- */
+.text-cta { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 14px; padding: 14px 18px; border: 2px solid #f2c230; border-radius: var(--r); background: #fff6cf; color: #3d3200; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 3px 0 #e2b21c; transition: background .12s ease, transform .08s ease; }
+.text-cta:hover { background: #ffefa8; }
+.text-cta:active { transform: translateY(2px); box-shadow: 0 1px 0 #e2b21c; }
+.text-cta:focus-visible { outline: 3px solid #16325c; outline-offset: 2px; }
+.text-cta .tc-ic { flex: none; width: 44px; height: 44px; border-radius: 12px; background: #ffd23f; display: flex; align-items: center; justify-content: center; }
+.text-cta .tc-ic svg { width: 24px; height: 24px; stroke: #3d3200; }
+.text-cta .tc-txt { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.text-cta .tc-txt b { font-size: 16.5px; }
+.text-cta .tc-txt small { font-size: 13.5px; color: #6b5a14; }
+.text-cta .tc-go { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 8px 14px; border-radius: 999px; background: #3d3200; color: #fff; font-weight: 700; font-size: 14px; }
+.text-cta .tc-go svg { width: 16px; height: 16px; stroke: #fff; }
+@media (max-width: 760px) {
+  .text-cta { padding: 12px 14px; gap: 10px; }
+  .text-cta .tc-ic { width: 38px; height: 38px; }
+  .text-cta .tc-go { padding: 7px 10px; }
+  .text-cta .tc-txt small { display: none; }
+}
+/* 휴대폰: 세트 제목 줄에서 [기간·요일·시간] 단추는 아랫줄로 내려 이름이 잘리지 않게 */
+@media (max-width: 760px) {
+  .set-head { flex-wrap: wrap; }
+  .set-head .sched-chip { order: 9; flex: 1 1 100%; justify-content: center; margin-top: 2px; }
+}

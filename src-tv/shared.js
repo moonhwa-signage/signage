@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.8.2';
+  const APP_VERSION = '1.8.3';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)

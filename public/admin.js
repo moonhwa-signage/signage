@@ -743,11 +743,14 @@
           <span>여러 개를 한 번에 올릴 수 있어요 · 사진 JPG·PNG·GIF, 영상 MP4(150MB까지) · 가장 잘 맞는 크기 1920×1080(16:9)</span>
         </div>
         <div class="row up-target"><label for="upSet">올린 파일을 넣을 세트</label>
-          <select id="upSet" class="inp">${ch.sets.map((x) => `<option value="${x.id}" ${x.id === uploadSetId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select>
-          <span class="grow"></span>
-          <button class="btn" id="newText" title="사진 없이 글자만으로 공지 슬라이드 만들기">${ic('text')} 글자로 공지 만들기</button></div>
+          <select id="upSet" class="inp">${ch.sets.map((x) => `<option value="${x.id}" ${x.id === uploadSetId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
         <div class="uploads" id="uploads"></div>
       </div>
+      <button class="text-cta" id="newText" type="button">
+        <span class="tc-ic">${ic('text')}</span>
+        <span class="tc-txt"><b>글자로 공지 만들기</b><small>사진 없이 제목과 내용만 써서 바로 공지 슬라이드를 만들어요</small></span>
+        <span class="tc-go">${ic('plus')} 만들기</span>
+      </button>
       ${ch.slides.length ? selectBarHtml(ch) : ''}
       <div class="slides" id="slideList">${ch.sets.map((x, si) => {
         const list = slidesIn(ch, x.id);
