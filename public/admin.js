@@ -261,6 +261,7 @@
   });
   $('#logoutBtn').onclick = () => (DEMO ? (location.href = '/') : showLogin('로그아웃했어요.'));
   $('#demoBtn').onclick = () => (location.href = '/?demo=1');
+  $$('[data-ver]').forEach((el) => (el.textContent = 'v' + S.APP_VERSION)); // 첫 화면 버전 표시
 
   /* ---------- 첫 화면: 화면 코드로 TV 화면 바로 열기 ---------- */
   (function codeEntry() {
