@@ -11,7 +11,7 @@
 //   meta:<파일키>              파일 정보(크기·종류·조각 수)
 //   chunk:<파일키>:<n>         파일 조각(최대 20MB)
 
-const APP_VERSION = '1.8.4';
+const APP_VERSION = '1.8.5';
 const CHUNK_MAX = 25 * 1024 * 1024 - 1024; // KV 값 최대 25MiB
 const BACKUP_DAYS = 16;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
@@ -344,6 +344,10 @@ export default {
       }
 
       if (p.startsWith('/api/')) return err('없는 주소예요', 404);
+      // 짧은 TV 주소: /ABC123 (화면 코드 6자리) → /tv?c=ABC123. 소문자로 쳐도 됨
+      // (사이트에 있는 파일 주소가 먼저라서, 파일이 없는 주소만 여기까지 옴)
+      const short = p.match(/^\/([A-Za-z0-9]{6})\/?$/);
+      if (short) return Response.redirect(url.origin + '/tv?c=' + short[1].toUpperCase(), 302);
       return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
     } catch (e) {
       return err('서버 오류: ' + (e?.message || e), 500);

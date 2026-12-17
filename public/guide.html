@@ -235,7 +235,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
       <figure><img src="/guide/tv.jpg" alt="TV 연결 탭: 큰 글씨의 화면 코드, TV 주소, QR 코드, 연결 방법" loading="lazy" width="1200" height="750"><figcaption>[TV 연결] 탭에 화면 코드와 TV 주소, QR 코드가 있어요.</figcaption></figure>
       <ol class="steps">
         <li>TV의 웹 브라우저를 열어요. (구글 TV는 아래 상자를 보세요.)</li>
-        <li>[TV 연결] 탭에 있는 <b>TV 주소</b>를 넣어요. 또는 주소 뒤 <code>/tv</code>만 열고 <b>화면 코드 6자리</b>를 넣어요.</li>
+        <li>[TV 연결] 탭에 있는 <b>TV 주소</b>를 넣어요. 주소는 <code>사이트주소/화면코드</code> 모양으로 짧아요(예: <code>signage.○○.workers.dev/ABC123</code>). 앞의 <code>https://</code>는 빼도 되고, 코드는 소문자로 쳐도 돼요.</li>
         <li>화면을 <b>한 번 누르면</b>(리모컨 확인 버튼) 전체 화면이 되고 소리도 켜져요.</li>
         <li>주소를 즐겨찾기나 홈페이지로 저장해 두면 다음부터 바로 열려요.</li>
       </ol>
@@ -280,7 +280,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
         <li><b>기간이 끝난 슬라이드</b>: [슬라이드] 탭 위쪽에 "기간이 끝난 슬라이드가 3개 있어요"처럼 안내가 나와요. <b>[골라서 보기]</b>로 확인하거나 <b>[한꺼번에 지우기]</b>로 지워요. 지운 뒤 10초 안에는 되돌릴 수 있어요.</li>
         <li><b>저장 공간</b>: 1GB까지 쓸 수 있어요. 지운 슬라이드의 파일은 <b>[정리하기]</b>로 비워요.</li>
         <li><b>디자인</b>: 관리 화면의 모양(테마)과 블록 색을 바꿀 수 있어요. 이 PC에서만 바뀌고 TV 화면에는 영향이 없어요.</li>
-        <li><b>버전</b>: 제목 옆에 <code>v1.8.4</code>처럼 보여요. 새 버전이 나오면 위쪽에 알림이 떠요.</li>
+        <li><b>버전</b>: 제목 옆에 <code>v1.8.5</code>처럼 보여요. 새 버전이 나오면 위쪽에 알림이 떠요.</li>
       </ul>
     </section>
 
@@ -294,6 +294,8 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
         <p>두 곳에서 동시에 고쳤을 때 나와요. 다른 곳의 내용을 살리려면 <b>[최신 내용 불러오기]</b>, 지금 화면의 내용을 살리려면 <b>[내 내용으로 덮어쓰기]</b>를 누르세요.</p></details>
       <details><summary>비밀번호를 잊어버렸어요.</summary>
         <p>비밀번호는 Cloudflare 설정(변수와 비밀 → <code>ADMIN_PASSWORD</code>)에 있어요. 앱을 설치한 분에게 바꿔 달라고 하세요.</p></details>
+      <details><summary>TV 주소 앞부분(○○.workers.dev)도 더 짧게 할 수 있나요?</summary>
+        <p>앞부분은 Cloudflare 계정에서 정해져요. Cloudflare 화면의 <b>Workers &amp; Pages → 계정 하위 도메인(Subdomain) → 변경</b>에서 짧은 이름으로 바꿀 수 있어요(무료). 다만 바꾸면 <b>이미 연결해 둔 TV는 주소를 새로 넣어야</b> 하니, TV를 설치하기 전에 바꾸는 게 좋아요. 돈을 내고 학교 도메인을 연결하면 더 짧게 만들 수도 있어요.</p></details>
       <details><summary>TV 화면 가장자리가 잘려요.</summary>
         <p>[화면 꾸미기 → 화면 여백]의 <b>가장자리 여백</b>을 늘려 주세요.</p></details>
       <details><summary>추천하는 사진 크기는요?</summary>

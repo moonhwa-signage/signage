@@ -1869,7 +1869,8 @@
 
   /* ================= TV 연결 탭 ================= */
   let devTimer = null;
-  function tvUrl(ch) { return `${location.origin}/tv?c=${ch.code}`; }
+  // TV 주소: 짧은 주소(사이트 주소/코드). 예전 주소(/tv?c=코드)도 그대로 쓸 수 있음
+  function tvUrl(ch) { return `${location.origin}/${ch.code}`; }
   function renderTv(p) {
     const ch = cur();
     const url = tvUrl(ch);
@@ -1890,7 +1891,7 @@
       <div class="card">
         <div class="card-head"><h2>${ic('check')} 연결 방법</h2></div>
         <ol class="steps">
-          <li>TV(또는 TV에 연결한 PC·미니PC·스틱)에서 <b>크롬이나 웨일</b>을 열고 위 주소를 넣어요. <span class="muted">주소 대신 <b>${esc(location.host)}/tv</b>만 열고 코드 <b>${ch.code}</b>를 넣어도 돼요.</span></li>
+          <li>TV(또는 TV에 연결한 PC·미니PC·스틱)에서 <b>크롬이나 웨일</b>을 열고 위 주소를 넣어요. <b>https://</b>는 빼고 <b>${esc(location.host)}/${ch.code}</b>만 쳐도 되고, 코드는 <b>소문자</b>로 쳐도 돼요. <span class="muted">${esc(location.host)}/tv 만 열고 코드 ${ch.code}를 넣어도 돼요.</span></li>
           <li>화면을 <b>한 번 누르거나 클릭</b>하면 전체 화면이 돼요(영상 소리도 이때 켜져요).</li>
           <li>그다음부터는 사진·영상을 이 관리 화면에서 바꾸기만 하면 TV에 <b>1~2분 안에</b> 저절로 반영돼요.</li>
           <li>인터넷이 잠깐 끊겨도 받아 둔 사진·영상으로 계속 재생해요.</li>
