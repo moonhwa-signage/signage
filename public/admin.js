@@ -1162,6 +1162,66 @@
     draw();
   }
 
+  /* ---------- 커서를 올리면 바로 크게 보기 (마우스를 쓰는 PC에서만) ----------
+     작은 그림(144px) 위에 커서를 올리면 약 3.5배(504px) 크기로 옆에 띄움. 누르면 기존처럼 크게 보기 창 */
+  (function hoverPeek() {
+    if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return; // 휴대폰·태블릿은 건너뜀
+    const W = 504, H = 284;
+    const pop = document.createElement('div');
+    pop.className = 'peek';
+    pop.hidden = true;
+    pop.innerHTML = '<div class="peek-media"></div><div class="peek-cap"></div>';
+    document.body.appendChild(pop);
+    let curEl = null, timer = null;
+    const slideOf = (el) => {
+      const id = (el.closest('.slide') || {}).dataset?.id || el.dataset.view;
+      return id && state ? state.library.slides.find((x) => x.id === id) : null;
+    };
+    const place = (el) => {
+      const r = el.getBoundingClientRect(), gap = 12, pw = W + 12, ph = H + 44;
+      let x = r.right + gap, y = r.top + r.height / 2 - ph / 2;
+      if (x + pw > innerWidth - 8) x = r.left - gap - pw; // 오른쪽에 자리가 없으면 왼쪽
+      if (x < 8) { x = Math.max(8, Math.min(r.left, innerWidth - pw - 8)); y = r.bottom + gap; if (y + ph > innerHeight - 8) y = r.top - gap - ph; } // 양옆 다 좁으면 위·아래
+      y = Math.max(8, Math.min(y, innerHeight - ph - 8));
+      pop.style.left = x + 'px'; pop.style.top = y + 'px';
+    };
+    const show = (el) => {
+      const s = slideOf(el);
+      if (!s || !S.hasMedia(s)) return;
+      const box = pop.querySelector('.peek-media');
+      if (s.type === 'text') { box.innerHTML = `<div class="ts-thumb">${S.textSlideHtml(s)}</div>`; }
+      else {
+        // 먼저 작은 그림을 늘려 바로 보이고, 원본(사진)이 받아지면 선명하게 바꿈
+        box.innerHTML = `<img src="${esc(mediaSrc(s.thumbKey || s.key))}" alt="">`;
+        if (s.type !== 'video' && s.thumbKey && s.thumbKey !== s.key) {
+          const hi = new Image();
+          hi.onload = () => { if (curEl === el) { const im = box.querySelector('img'); if (im) im.src = hi.src; } };
+          hi.src = mediaSrc(s.key);
+        }
+      }
+      const kind = s.type === 'video' ? `영상 · ${fmtDur(s.dur)}` : s.type === 'text' ? '글자 공지' : '사진';
+      pop.querySelector('.peek-cap').innerHTML = `<b>${esc(s.name || '')}</b><span>${kind} · 누르면 크게 보기</span>`;
+      const host = el.closest('dialog') || document.body; // 창(날짜별 미리 확인) 안에서는 창 위에 띄움
+      if (pop.parentNode !== host) host.appendChild(pop);
+      place(el);
+      pop.hidden = false;
+      scaleTs(pop);
+      requestAnimationFrame(() => pop.classList.add('on'));
+    };
+    const hide = () => { clearTimeout(timer); curEl = null; pop.classList.remove('on'); pop.hidden = true; };
+    document.addEventListener('mouseover', (e) => {
+      const el = e.target.closest('.s-thumb[data-act="view"], .s-thumb[data-view]');
+      if (el === curEl) return;
+      hide();
+      if (!el || document.body.classList.contains('dragging-slides')) return;
+      curEl = el;
+      timer = setTimeout(() => { if (curEl === el) show(el); }, 120); // 스쳐 지나갈 때 깜빡이지 않게 아주 잠깐 기다림
+    });
+    document.addEventListener('mousedown', hide, true);
+    addEventListener('scroll', hide, true);
+    addEventListener('blur', hide);
+  })();
+
   /* ---------- 크게 보기: 썸네일을 누르면 창으로 크게, 화면을 누르면 전체 화면, X로 돌아오기 ---------- */
   function viewer(list, idx) {
     list = list.filter(S.hasMedia);

@@ -533,3 +533,14 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .ts-row .icon-btn { width: 34px; height: 34px; }
 .ts-row .icon-btn svg { width: 16px; height: 16px; }
 .ts-add { justify-self: start; }
+
+/* ---------- 커서를 올리면 크게 보기 ---------- */
+.peek { position: fixed; z-index: 900; width: 516px; padding: 6px; background: #fff; border-radius: 12px; box-shadow: 0 14px 40px rgba(16, 32, 56, .28), 0 0 0 1px rgba(16, 32, 56, .08); pointer-events: none; opacity: 0; transform: scale(.96); transform-origin: left center; transition: opacity .12s ease, transform .12s ease; }
+.peek.on { opacity: 1; transform: none; }
+.peek-media { width: 504px; height: 283.5px; background: #1b1f26; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.peek-media img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.peek-media .ts-thumb { width: 100%; }
+.peek-cap { display: flex; align-items: baseline; gap: 8px; padding: 7px 4px 2px; font-size: 13.5px; min-width: 0; }
+.peek-cap b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.peek-cap span { flex: none; color: var(--ink-3); font-size: 12px; margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .peek { transition: none; transform: none; } }
