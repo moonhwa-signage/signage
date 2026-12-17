@@ -604,3 +604,15 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .yt-note svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: #c2410c; }
 .s-thumb .badge svg { stroke: currentColor; }
 .lb-media iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+/* ---------- 첫 화면: 관리자 로그인 + TV 화면 열기(코드) ---------- */
+.login-wrap { display: flex; gap: 18px; align-items: stretch; justify-content: center; flex-wrap: wrap; width: 100%; }
+.code-box { border-top: 5px solid var(--navy); }
+.code-box p b { color: var(--navy); }
+.code-box .code-in { font-size: 26px; font-weight: 800; letter-spacing: .25em; text-align: center; text-transform: uppercase; padding: 12px 10px; }
+.code-box .code-in::placeholder { font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.code-box .btn.big { width: 100%; justify-content: center; }
+.code-last { margin-top: 4px; gap: 6px; }
+.code-last svg { width: 16px; height: 16px; }
+.code-help { font-size: 13px; margin: 14px 0 0 !important; }
+.code-box .form-err:empty { display: none; }

@@ -262,6 +262,29 @@
   $('#logoutBtn').onclick = () => (DEMO ? (location.href = '/') : showLogin('로그아웃했어요.'));
   $('#demoBtn').onclick = () => (location.href = '/?demo=1');
 
+  /* ---------- 첫 화면: 화면 코드로 TV 화면 바로 열기 ---------- */
+  (function codeEntry() {
+    const f = $('#codeForm'), inp = $('#codeIn'), errEl = $('#codeErr'), last = $('#codeLast');
+    if (!f) return;
+    let saved = '';
+    try { saved = localStorage.getItem('sg-code') || ''; } catch {}
+    if (/^[A-Z0-9]{6}$/.test(saved)) { last.hidden = false; last.innerHTML = `${ic('play')} 이 기기에서 보던 화면 열기 <b>${esc(saved)}</b>`; last.onclick = () => (location.href = '/' + saved); }
+    inp.oninput = () => { const v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v !== inp.value) inp.value = v; errEl.textContent = ''; };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (v.length !== 6) { errEl.textContent = '화면 코드 6자리를 넣어 주세요.'; inp.focus(); return; }
+      if (/^DEMO0[12]$/.test(v)) { location.href = '/' + v; return; }
+      errEl.textContent = '확인하는 중…';
+      try {
+        const r = await fetch('/api/play/' + v, { cache: 'no-store' });
+        if (r.status === 404) { errEl.textContent = `‘${v}’ 화면이 없어요. 관리 화면 [TV 연결] 탭의 코드를 확인해 주세요.`; inp.select(); return; }
+        if (!r.ok) throw new Error();
+        location.href = '/' + v;
+      } catch { errEl.textContent = '확인하지 못했어요. 인터넷 연결을 확인해 주세요.'; }
+    };
+  })();
+
   async function loadState() {
     const r = await api('/api/state');
     state = r.state; rev = r.rev || 0;
