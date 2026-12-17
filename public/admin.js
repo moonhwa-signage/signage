@@ -461,9 +461,9 @@
   }
 
   let uploading = false;
-  function addFiles(files) {
+  function addFiles(files, toSet = null) {
     const chId = cur().id;
-    const setId = uploadSetId;
+    const setId = toSet || uploadSetId;
     for (const f of files) uploads.push({ id: uid(), file: f, chId, setId, name: f.name, pct: 0, status: 'wait', msg: '기다리는 중' });
     renderUploads();
     runUploads();
@@ -516,6 +516,17 @@
   function renderUploads() {
     const box = $('#uploads');
     if (box) box.innerHTML = uploads.map(uploadHtml).join('');
+    drawSetUploading();
+  }
+  // 세트 제목 줄에 '올리는 중 n개' 표시 (세트에 끌어다 놓았을 때 진행 상황이 세트 옆에서도 보이게)
+  function drawSetUploading() {
+    $$('#slideList .set-sec[data-set]').forEach((sec) => {
+      const n = uploads.filter((u) => u.setId === sec.dataset.set && (u.status === 'wait' || u.status === 'up')).length;
+      let pill = sec.querySelector('.up-pill');
+      if (!n) { if (pill) pill.remove(); return; }
+      if (!pill) { pill = document.createElement('span'); pill.className = 'up-pill'; const h = sec.querySelector('.set-head .set-state'); h ? h.after(pill) : sec.querySelector('.set-head')?.appendChild(pill); }
+      pill.innerHTML = `${ic('upload')} ${n}개 올리는 중`;
+    });
   }
   document.addEventListener('click', (e) => {
     const x = e.target.closest('[data-upx]');
@@ -774,10 +785,10 @@
             <div class="row" style="justify-content:flex-end">${S.scheduleText(x.schedule) ? '<button class="btn small ghost" data-schedreset>일정 모두 지우기</button>' : ''}<button class="btn small" data-schedclose>닫기</button></div>
           </div>` : ''}
           ${closed ? '' : list.length ? `<div class="set-body">${list.map((sl, i) => slideHtml(sl, i, st, ch, list.length)).join('')}</div>`
-            : `<div class="set-drop" data-set="${x.id}">이 세트에는 아직 슬라이드가 없어요. 위에서 ‘${esc(x.name)}’ 세트를 골라 올리거나, 다른 세트의 슬라이드를 여기로 끌어다 놓으세요.</div>`}
+            : `<div class="set-drop" data-set="${x.id}">이 세트에는 아직 슬라이드가 없어요. 바탕화면의 사진·영상을 <b>여기에 끌어다 놓으면</b> ‘${esc(x.name)}’ 세트로 바로 올라가요. 다른 세트의 슬라이드를 끌어 와도 돼요.</div>`}
         </section>`;
       }).join('')}</div>
-      <p class="note">체크박스나 손잡이(⋮⋮)를 잡고 끌면 순서를 바꾸거나 다른 세트로 옮길 수 있어요. 여러 개를 골라 두고 끌면 한꺼번에 옮겨져요(⋯ 메뉴의 ‘위로·아래로’도 있어요). TV는 켜진 세트를 위에서부터 차례로 보여 주고, 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 건너뜁니다.</p>`;
+      <p class="note">바탕화면의 사진·영상을 세트 위에 끌어다 놓으면 그 세트로 바로 올라가요. 체크박스나 손잡이(⋮⋮)를 잡고 끌면 순서를 바꾸거나 다른 세트로 옮길 수 있어요. 여러 개를 골라 두고 끌면 한꺼번에 옮겨져요(⋯ 메뉴의 ‘위로·아래로’도 있어요). TV는 켜진 세트를 위에서부터 차례로 보여 주고, 꺼 둔 슬라이드와 기간이 아닌 슬라이드는 건너뜁니다.</p>`;
     renderUploads();
     bindDrop();
     $('#newText').onclick = () => textEditor();
@@ -1164,6 +1175,46 @@
     d.showModal();
     draw();
   }
+
+  /* ---------- 바탕화면의 사진·영상을 세트에 끌어다 놓으면 그 세트로 바로 올리기 ----------
+     (슬라이드를 끌어 옮기는 기능은 마우스 끌기라서 이것과 섞이지 않음) */
+  (function setFileDrop() {
+    let over = null;
+    const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+    const clear = () => { if (over) over.classList.remove('file-over'); over = null; };
+    document.addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); // 파일을 엉뚱한 곳에 놓아도 브라우저가 파일을 열어 버리지 않게
+      const t = tab === 'slides' ? e.target.closest('.set-sec[data-set], .set-row[data-set]') : null;
+      if (t !== over) {
+        clear();
+        if (t) {
+          const x = setById(cur(), t.dataset.set);
+          t.dataset.droplabel = `여기에 놓으면 ‘${x ? x.name : ''}’ 세트에 올라가요`;
+          t.classList.add('file-over');
+          over = t;
+        }
+      }
+      e.dataTransfer.dropEffect = t || e.target.closest('#drop') ? 'copy' : 'none';
+    });
+    document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) clear(); });
+    document.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      if (e.target.closest('#drop')) { clear(); return; } // 원래 올리기 칸은 그 칸이 처리
+      e.preventDefault();
+      const t = over;
+      clear();
+      if (!t) { toast('사진·영상은 위쪽 올리기 칸이나 세트 위에 놓아 주세요.'); return; }
+      const ch = cur(), x = setById(ch, t.dataset.set);
+      const files = Array.from(e.dataTransfer.files).filter((f) => /^(image|video)\//.test(f.type) || /\.(jpe?g|png|gif|webp|heic|heif|mp4|mov|m4v|webm)$/i.test(f.name));
+      if (!files.length) { toast('사진이나 영상 파일만 올릴 수 있어요.'); return; }
+      uploadSetId = x.id;
+      const sel = $('#upSet'); if (sel) sel.value = x.id;
+      collapsedSets.delete(x.id);
+      addFiles(files, x.id);
+      toast(`‘${x.name}’ 세트에 ${files.length}개를 올리고 있어요.${isOn(ch, x) ? '' : ' 이 세트는 꺼져 있어서 켜야 TV에 나와요.'}`);
+    });
+  })();
 
   /* ---------- 커서를 올리면 바로 크게 보기 (마우스를 쓰는 PC에서만) ----------
      작은 그림(144px) 위에 커서를 올리면 약 3.5배(504px) 크기로 옆에 띄움. 누르면 기존처럼 크게 보기 창 */

@@ -573,3 +573,12 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .ts-size input[type=range] { flex: 1; min-width: 120px; height: 28px; accent-color: var(--navy); cursor: pointer; }
 .ts-size output { width: 46px; text-align: right; font-variant-numeric: tabular-nums; color: var(--navy); font-weight: 700; }
 .ts-size .btn { padding: 0 10px; min-height: 30px; }
+
+/* ---------- 세트에 파일 끌어다 놓기 ---------- */
+.set-sec, .set-row { position: relative; }
+.set-sec.file-over, .set-row.file-over { outline: 3px dashed var(--navy); outline-offset: 2px; }
+.set-sec.file-over::after, .set-row.file-over::after { content: attr(data-droplabel); position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(234, 244, 253, .88); color: var(--navy); font-weight: 800; font-size: 17px; text-align: center; border-radius: inherit; pointer-events: none; }
+.set-row.file-over::after { font-size: 14px; }
+.set-sec.file-over::after { align-items: flex-start; padding-top: 28px; }
+.up-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.up-pill svg { width: 13px; height: 13px; stroke: #fff; }
