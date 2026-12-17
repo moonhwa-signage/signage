@@ -573,3 +573,48 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .ts-size input[type=range] { flex: 1; min-width: 120px; height: 28px; accent-color: var(--navy); cursor: pointer; }
 .ts-size output { width: 46px; text-align: right; font-variant-numeric: tabular-nums; color: var(--navy); font-weight: 700; }
 .ts-size .btn { padding: 0 10px; min-height: 30px; }
+
+/* ---------- 세트에 파일 끌어다 놓기 ---------- */
+.set-sec, .set-row { position: relative; }
+.set-sec.file-over, .set-row.file-over { outline: 3px dashed var(--navy); outline-offset: 2px; }
+.set-sec.file-over::after, .set-row.file-over::after { content: attr(data-droplabel); position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(234, 244, 253, .88); color: var(--navy); font-weight: 800; font-size: 17px; text-align: center; border-radius: inherit; pointer-events: none; }
+.set-row.file-over::after { font-size: 14px; }
+.set-sec.file-over::after { align-items: flex-start; padding-top: 28px; }
+.up-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.up-pill svg { width: 13px; height: 13px; stroke: #fff; }
+
+/* ---------- 유튜브 ---------- */
+.text-cta.yt-cta { border-color: #f1a3a3; background: #fff0f0; color: #5c1313; box-shadow: 0 3px 0 #e58b8b; }
+.text-cta.yt-cta:hover { background: #ffe3e3; }
+.text-cta.yt-cta:active { box-shadow: 0 1px 0 #e58b8b; }
+.text-cta.yt-cta .tc-ic { background: #e5302f; }
+.text-cta.yt-cta .tc-ic svg { stroke: #fff; color: #fff; }
+.text-cta.yt-cta .tc-txt small { color: #8a3a3a; }
+.text-cta.yt-cta .tc-go { background: #5c1313; }
+.yt-prev { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; background: #1b1f26; color: #c9d1dc; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 14px; text-align: center; padding: 0; }
+.yt-prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.yt-badge { position: absolute; left: 10px; bottom: 10px; background: #e5302f; color: #fff; font-weight: 800; font-size: 12px; padding: 2px 8px; border-radius: 4px; }
+.yt-state { margin: 8px 0 0 !important; font-size: 13.5px; color: var(--ink-2); display: flex; gap: 6px; align-items: flex-start; }
+.yt-state svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.yt-state.ok { color: var(--ok); font-weight: 600; }
+.yt-state.bad { color: var(--bad); }
+.yt-dialog .time-in { width: 84px; text-align: center; }
+.yt-dialog .inp.num { width: 84px; }
+.yt-note { font-size: 13px; display: flex; gap: 6px; align-items: flex-start; }
+.yt-note svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: #c2410c; }
+.s-thumb .badge svg { stroke: currentColor; }
+.lb-media iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+/* ---------- 첫 화면: 관리자 로그인 + TV 화면 열기(코드) ---------- */
+.login-wrap { display: flex; gap: 18px; align-items: stretch; justify-content: center; flex-wrap: wrap; width: 100%; }
+.code-box { border-top: 5px solid var(--navy); }
+.code-box p b { color: var(--navy); }
+.code-box .code-in { font-size: 26px; font-weight: 800; letter-spacing: .25em; text-align: center; text-transform: uppercase; padding: 12px 10px; }
+.code-box .code-in::placeholder { font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.code-box .btn.big { width: 100%; justify-content: center; }
+.code-last { margin-top: 4px; gap: 6px; }
+.code-last svg { width: 16px; height: 16px; }
+.code-help { font-size: 13px; margin: 14px 0 0 !important; }
+.code-box .form-err:empty { display: none; }
+.login-ver { display: inline-block; vertical-align: 3px; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: var(--blue-soft, #e3f1fc); color: var(--navy); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.login-foot [data-ver] { font-weight: 600; }

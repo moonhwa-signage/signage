@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.8.4';
+  const APP_VERSION = '1.9.2';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -198,7 +198,37 @@
       el.style.fontSize = (16 * k).toFixed(1) + 'px';
     }
   }
-  const hasMedia = (s) => !!(s && (s.key || s.type === 'text'));
+  const hasMedia = (s) => !!(s && (s.key || s.type === 'text' || (s.type === 'youtube' && s.yt && s.yt.id)));
+
+  // ---------- 유튜브 ----------
+  // 주소에서 영상 번호(11자리)와 시작 시각(초)을 뽑음. 못 찾으면 null
+  // 예: youtu.be/ID?t=90, youtube.com/watch?v=ID&t=1m30s, /shorts/ID, /embed/ID, /live/ID
+  function parseYouTube(text) {
+    const t = String(text || '').trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(t)) return { id: t, start: 0 };
+    let m = t.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/|v\/))([A-Za-z0-9_-]{11})/i);
+    if (!m) return null;
+    const id = m[1];
+    let start = 0;
+    const q = t.match(/[?&#](?:t|start)=([0-9hms]+)/i);
+    if (q) {
+      const v = q[1];
+      if (/^\d+$/.test(v)) start = Number(v);
+      else { const h = v.match(/(\d+)h/), mi = v.match(/(\d+)m/), se = v.match(/(\d+)s/); start = (h ? h[1] * 3600 : 0) + (mi ? mi[1] * 60 : 0) + (se ? Number(se[1]) : 0); }
+    }
+    return { id: id, start: start };
+  }
+  const ytThumb = (id) => 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
+  // 초 ↔ '1:30' 글자
+  function secText(n) { n = Math.max(0, Math.round(Number(n) || 0)); const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), x = n % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(x); }
+  function parseSec(v) {
+    v = String(v || '').trim();
+    if (!v) return 0;
+    if (/^\d+$/.test(v)) return Number(v);
+    const p = v.split(':').map(Number);
+    if (p.some(isNaN)) return NaN;
+    return p.reduce((a, x) => a * 60 + x, 0);
+  }
 
   // TV ID: 이 TV의 고유 번호(길고 복잡함)를 사람이 읽기 쉬운 4글자로 줄임. 헷갈리는 글자(0·O·1·I·L) 뺌
   function shortId(id) {
@@ -228,5 +258,5 @@
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(100, opacityPct)) / 100})`;
   }
 
-  g.Signage = { TEXT_THEMES, textSlideHtml, fitText, hasMedia, schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { parseYouTube, ytThumb, secText, parseSec, TEXT_THEMES, textSlideHtml, fitText, hasMedia, schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

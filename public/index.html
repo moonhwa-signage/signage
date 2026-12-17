@@ -6,18 +6,19 @@
 <meta name="robots" content="noindex">
 <title>사이니지 관리</title>
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/admin.css?v=1.8.4">
-<link rel="stylesheet" href="/themes.css?v=1.8.4">
-<link rel="stylesheet" href="/textslide.css?v=1.8.4">
+<link rel="stylesheet" href="/admin.css?v=1.9.2">
+<link rel="stylesheet" href="/themes.css?v=1.9.2">
+<link rel="stylesheet" href="/textslide.css?v=1.9.2">
 <script>var t="blocks";try{t=localStorage.getItem("sg-theme")||"blocks"}catch(e){}if(t!=="base")document.documentElement.dataset.theme=t;try{var a=localStorage.getItem("sg-accent");if(a&&a!=="sky")document.documentElement.dataset.accent=a}catch(e){}</script>
 </head>
 <body>
 
 <!-- 로그인 -->
 <section id="login" class="login" hidden>
+  <div class="login-wrap">
   <form id="loginForm" class="login-box">
     <div class="login-logo"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M8 20.5h8M12 16.5v4"/></svg></div>
-    <h1>사이니지 관리</h1>
+    <h1>사이니지 관리 <span class="login-ver" data-ver></span></h1>
     <p>관리자 비밀번호를 넣어 주세요.</p>
     <label class="sr" for="pw">비밀번호</label>
     <input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
@@ -29,7 +30,19 @@
       <a class="btn ghost big" href="/guide.html" target="_blank" rel="noopener">사용 설명서 보기</a>
     </div>
   </form>
-  <footer class="foot login-foot"><span class="credit-line">제작자 <b>yourjune</b><span class="sep"></span>오류 및 기능 개선 제보, 사용 신청 <a href="mailto:yourjune@dje.go.kr">yourjune@dje.go.kr</a></span></footer>
+  <form id="codeForm" class="login-box code-box" novalidate>
+    <div class="login-logo"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M8 20.5h8M12 16.5v4M10 8.3v4.4l3.8-2.2z"/></svg></div>
+    <h1>TV 화면 열기</h1>
+    <p>TV에서는 비밀번호 대신 <b>화면 코드</b>를 넣으면 바로 재생돼요.</p>
+    <label class="sr" for="codeIn">화면 코드</label>
+    <input id="codeIn" class="code-in" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="화면 코드 6자리" enterkeyhint="go">
+    <button class="btn primary big" type="submit">TV 화면 열기</button>
+    <p id="codeErr" class="form-err" role="alert"></p>
+    <button type="button" id="codeLast" class="btn big code-last" hidden></button>
+    <p class="code-help">화면 코드는 관리 화면의 [TV 연결] 탭에 있어요. 소문자로 쳐도 돼요.</p>
+  </form>
+  </div>
+  <footer class="foot login-foot"><span class="credit-line">제작자 <b>yourjune</b><span class="sep"></span>오류 및 기능 개선 제보, 사용 신청 <a href="mailto:yourjune@dje.go.kr">yourjune@dje.go.kr</a></span><span data-ver></span></footer>
 </section>
 
 <!-- 관리자 화면 -->
@@ -86,7 +99,7 @@
 <input type="file" id="imgPick" accept="image/*" hidden>
 
 <script src="/vendor/qrcode.js"></script>
-<script src="/shared.js?v=1.8.4"></script>
-<script src="/admin.js?v=1.8.4"></script>
+<script src="/shared.js?v=1.9.2"></script>
+<script src="/admin.js?v=1.9.2"></script>
 </body>
 </html>

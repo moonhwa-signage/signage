@@ -102,3 +102,6 @@ body.idle { cursor: none; }
 #idFlash span { font-size: 48px; font-weight: 700; }
 .setup-id { display: inline-block; font-size: 22px !important; font-weight: 800; color: #1a1a1a !important; background: #ffd23f; border-radius: 8px; padding: 2px 14px; margin: 18px 0 8px !important; letter-spacing: .04em; }
 .setup-id:empty { display: none; }
+/* 유튜브 */
+.media.yt { background: #000; }
+.media.yt iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }

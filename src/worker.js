@@ -11,7 +11,7 @@
 //   meta:<파일키>              파일 정보(크기·종류·조각 수)
 //   chunk:<파일키>:<n>         파일 조각(최대 20MB)
 
-const APP_VERSION = '1.8.4';
+const APP_VERSION = '1.9.2';
 const CHUNK_MAX = 25 * 1024 * 1024 - 1024; // KV 값 최대 25MiB
 const BACKUP_DAYS = 16;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
@@ -179,6 +179,30 @@ async function weather(url, ctx) {
   return res;
 }
 
+/* ---------- 유튜브 영상 정보 (제목, 다른 곳에 넣기 허용 여부) ----------
+   유튜브 oEmbed: 퍼가기를 막은 영상은 401, 없는(지워진·비공개) 영상은 404를 돌려줌. 하루 동안 저장해 둠 */
+async function ytInfo(url, ctx) {
+  const id = url.searchParams.get('id') || '';
+  if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return err('유튜브 주소가 잘못됐어요');
+  const api = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`;
+  const cache = caches.default;
+  const ck = new Request(api);
+  let res = await cache.match(ck).catch(() => null);
+  if (!res) {
+    let r;
+    try { r = await fetch(api, { headers: { 'user-agent': 'Mozilla/5.0 signage' } }); } catch { return json({ ok: false, reason: 'net' }); }
+    if (r.status === 401 || r.status === 403) res = json({ ok: false, reason: 'noembed' }, 200, { 'cache-control': 'public, max-age=3600' });
+    else if (r.status === 404 || r.status === 400) res = json({ ok: false, reason: 'notfound' }, 200, { 'cache-control': 'public, max-age=3600' });
+    else if (!r.ok) return json({ ok: false, reason: 'net' });
+    else {
+      const d = await r.json().catch(() => ({}));
+      res = json({ ok: true, title: d.title || '', author: d.author_name || '' }, 200, { 'cache-control': 'public, max-age=86400' });
+    }
+    ctx.waitUntil(cache.put(ck, res.clone()).catch(() => {}));
+  }
+  return res;
+}
+
 /* ---------- 라우터 ---------- */
 export default {
   async fetch(req, env, ctx) {
@@ -222,6 +246,7 @@ export default {
         return json({ ok: true });
       }
       if (p === '/api/weather' && m === 'GET') return weather(url, ctx);
+      if (p === '/api/yt' && m === 'GET') return ytInfo(url, ctx);
 
       /* ---- 로그인 ---- */
       if (p === '/api/login' && m === 'POST') {
@@ -344,6 +369,10 @@ export default {
       }
 
       if (p.startsWith('/api/')) return err('없는 주소예요', 404);
+      // 짧은 TV 주소: /ABC123 (화면 코드 6자리) → /tv?c=ABC123. 소문자로 쳐도 됨
+      // (사이트에 있는 파일 주소가 먼저라서, 파일이 없는 주소만 여기까지 옴)
+      const short = p.match(/^\/([A-Za-z0-9]{6})\/?$/);
+      if (short) return Response.redirect(url.origin + '/tv?c=' + short[1].toUpperCase(), 302);
       return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
     } catch (e) {
       return err('서버 오류: ' + (e?.message || e), 500);
