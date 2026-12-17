@@ -1007,7 +1007,7 @@
       <div class="s-row">
         <label class="s-check" title="눌러서 고르기 · 끌어서 옮기기 (여러 개를 골랐으면 한꺼번에) · Shift+클릭은 범위 선택"><input type="checkbox" data-sel ${selected.has(s.id) ? 'checked' : ''} aria-label="‘${esc(s.name)}’ 고르기"></label>
         <div class="s-handle" title="끌어서 순서·세트 바꾸기">${ic('grip')}</div>
-        <div class="s-thumb" data-act="preview" title="미리보기에서 보기">
+        <div class="s-thumb" data-act="view" title="크게 보기">
           ${thumbHtml(s)}
           <span class="badge">${s.type === 'video' ? ic('video') + fmtDur(s.dur) : i + 1}</span>
         </div>
@@ -1143,7 +1143,7 @@
         <div class="dp-days">${days.map((x) => { const n = listFor(x, '').length; const w = at(x).getDay(); return `<button class="dp-day ${x === date ? 'on' : ''} ${w === 0 ? 'sun' : w === 6 ? 'sat' : ''} ${n ? '' : 'zero'}" data-day="${x}"><small>${x === today ? '오늘' : S.DAY[w]}</small><b>${md(x)}</b><span>${n}개</span></button>`; }).join('')}</div>
         <div class="dp-result">
           <p class="dp-sum"><b>${md(date)} (${S.DAY[at(date).getDay()]})${time ? ' ' + time : ''}</b> 에 나오는 슬라이드 <b>${list.length}개</b>${sleep ? ` <span class="chip notNow">${ic('clock')}이 시각은 꺼짐 시간이라 화면이 쉬어요</span>` : ''}</p>
-          ${list.length ? `<ol class="dp-list">${list.map((sl) => { const tn = time ? '' : timeNote(sl); const x = setById(ch, sl.setId); return `<li><div class="s-thumb">${thumbHtml(sl)}</div><div><b>${esc(sl.name)}</b><small>${esc(x ? x.name : '')} 세트${tn ? ` · <span class="sched">${ic('clock')} ${esc(tn)}</span>` : ''}</small></div></li>`; }).join('')}</ol>`
+          ${list.length ? `<ol class="dp-list">${list.map((sl) => { const tn = time ? '' : timeNote(sl); const x = setById(ch, sl.setId); return `<li><div class="s-thumb" data-view="${sl.id}" title="크게 보기">${thumbHtml(sl)}</div><div><b>${esc(sl.name)}</b><small>${esc(x ? x.name : '')} 세트${tn ? ` · <span class="sched">${ic('clock')} ${esc(tn)}</span>` : ''}</small></div></li>`; }).join('')}</ol>`
             : `<div class="empty" style="padding:24px"><b>이날${time ? ' 이 시각' : ''}에는 나오는 슬라이드가 없어요</b>TV에는 ‘표시할 슬라이드가 없어요’ 안내가 나와요. 세트가 켜져 있는지, 기간·요일을 확인해 주세요.</div>`}
         </div>`;
       scaleTs(d);
@@ -1155,10 +1155,97 @@
       const ab = d.querySelector('[data-allday]'); if (ab) ab.onclick = () => { time = ''; draw(); };
       const ds = d.querySelector('[data-dev]'); if (ds) ds.onchange = () => { dev = ds.value; draw(); };
       $$('[data-day]', d).forEach((b) => (b.onclick = () => { date = b.dataset.day; draw(); }));
+      $$('[data-view]', d).forEach((b) => (b.onclick = () => viewer(list, list.findIndex((x) => x.id === b.dataset.view))));
     }
     d.addEventListener('cancel', () => d.remove());
     d.showModal();
     draw();
+  }
+
+  /* ---------- 크게 보기: 썸네일을 누르면 창으로 크게, 화면을 누르면 전체 화면, X로 돌아오기 ---------- */
+  function viewer(list, idx) {
+    list = list.filter(S.hasMedia);
+    if (!list.length) return;
+    idx = Math.max(0, Math.min(idx, list.length - 1));
+    const d = document.createElement('dialog');
+    d.className = 'lb-dialog';
+    d.innerHTML = `<div class="lb-head"><b class="lb-name"></b><span class="lb-count muted"></span><span class="grow"></span>
+        <button class="btn small" data-lb="full" title="전체 화면으로 크게 보기">${ic('frame')} 전체 화면</button>
+        <button class="icon-btn lb-x" data-lb="close" title="닫기 (Esc)" aria-label="닫기">${ic('x')}</button></div>
+      <div class="lb-stage" tabindex="-1">
+        <div class="lb-media"></div>
+        <button class="lb-nav prev" data-lb="prev" title="앞 슬라이드 (←)" aria-label="앞 슬라이드">${ic('left')}</button>
+        <button class="lb-nav next" data-lb="next" title="다음 슬라이드 (→)" aria-label="다음 슬라이드">${ic('right')}</button>
+        <button class="lb-fx" data-lb="exit" title="전체 화면 끝내기 (Esc)" aria-label="전체 화면 끝내기">${ic('x')}</button>
+      </div>
+      <p class="lb-tip muted small-text">화면을 누르면 전체 화면으로 커져요. 전체 화면에서는 오른쪽 위 X를 누르면 돌아와요.</p>`;
+    document.body.appendChild(d);
+    const stage = d.querySelector('.lb-stage'), box = d.querySelector('.lb-media');
+    const isFull = () => document.fullscreenElement === stage || stage.classList.contains('lb-full');
+    const fit = () => { // 글자 공지: 1920×1080을 칸 크기에 맞춤
+      const tb = box.querySelector('.ts-thumb');
+      if (!tb) return;
+      const W = box.clientWidth, H = box.clientHeight;
+      const w = Math.min(W, (H * 16) / 9);
+      tb.style.width = w + 'px';
+      scaleTs(box);
+    };
+    function show() {
+      const s = list[idx];
+      box.querySelectorAll('video').forEach((v) => v.pause());
+      if (s.type === 'video') {
+        box.innerHTML = `<video src="${esc(mediaSrc(s.key))}" controls autoplay playsinline ${s.sound === false ? 'muted' : ''}></video><div class="lb-hit" title="누르면 전체 화면"></div>`;
+      } else if (s.type === 'text') {
+        box.innerHTML = `<div class="ts-thumb lb-hit-el">${S.textSlideHtml(s)}</div>`;
+      } else {
+        box.innerHTML = `<img class="lb-hit-el" src="${esc(mediaSrc(s.key))}" alt="${esc(s.name)}">`;
+      }
+      d.querySelector('.lb-name').textContent = s.name || '이름 없는 슬라이드';
+      d.querySelector('.lb-count').textContent = list.length > 1 ? `${idx + 1} / ${list.length}` : '';
+      $$('.lb-nav', d).forEach((b) => (b.hidden = list.length < 2));
+      requestAnimationFrame(fit);
+    }
+    const goFull = () => {
+      if (isFull()) return;
+      if (stage.requestFullscreen) stage.requestFullscreen().catch(() => stage.classList.add('lb-full'));
+      else stage.classList.add('lb-full'); // 아이폰 등 전체 화면을 못 쓰는 브라우저: 창을 화면 가득
+      setTimeout(fit, 120);
+    };
+    const exitFull = () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      stage.classList.remove('lb-full');
+      setTimeout(fit, 120);
+    };
+    const close = () => { exitFull(); box.querySelectorAll('video').forEach((v) => v.pause()); d.close(); d.remove(); removeEventListener('resize', fit); document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('keydown', onKey); };
+    const onFs = () => setTimeout(fit, 60);
+    const move = (n) => { idx = (idx + n + list.length) % list.length; show(); };
+    d.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lb]');
+      if (b) {
+        const a = b.dataset.lb;
+        if (a === 'close') close();
+        if (a === 'full') goFull();
+        if (a === 'exit') exitFull();
+        if (a === 'prev') move(-1);
+        if (a === 'next') move(1);
+        return;
+      }
+      if (e.target.closest('.lb-hit, .lb-hit-el')) goFull();
+      else if (e.target === d) close(); // 창 바깥(어두운 곳)을 누르면 닫기
+    });
+    const onKey = (e) => {
+      if (!d.isConnected) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); move(1); }
+      if (e.key === 'Escape' && stage.classList.contains('lb-full')) { e.preventDefault(); exitFull(); }
+    };
+    document.addEventListener('keydown', onKey);
+    d.addEventListener('cancel', (e) => { if (isFull()) { e.preventDefault(); exitFull(); } else { e.preventDefault(); close(); } });
+    addEventListener('resize', fit);
+    document.addEventListener('fullscreenchange', onFs);
+    d.showModal();
+    show();
+    stage.focus(); // 첫 단추에 초점 테두리가 생기지 않게
   }
 
   /* ---------- 글자 공지 만들기·고치기 ---------- */
@@ -1173,8 +1260,8 @@
         <div class="ts-preview"><div class="ts-thumb" id="tsPrev"></div><small>TV에 나오는 모습이에요. 글이 길면 글자가 저절로 작아져요.</small></div>
         <div class="ts-fields">
           <label>머리말 <small>(비워도 돼요)</small><input class="inp" data-t="tag" maxlength="20" placeholder="예: 알림, 긴급, 행사"></label>
-          <label>제목<input class="inp" data-t="title" maxlength="60" placeholder="예: 오늘 늘봄교실은 2층 도서실에서 해요"></label>
-          <label>내용 <small>(줄을 바꾸면 TV에서도 줄이 바뀌어요)</small><textarea class="inp" data-t="body" rows="4" maxlength="400" placeholder="예: 강당 공사로 오늘 하루만 장소를 옮겨요."></textarea></label>
+          <div class="ts-lines" data-lines="title" data-max="3"><span class="ts-lbl">제목 <small>(칸 하나가 TV에서 한 줄이에요)</small></span><div class="ts-rows"></div><button type="button" class="btn small ghost ts-add">${ic('plus')} 제목 줄 추가</button></div>
+          <div class="ts-lines" data-lines="body" data-max="8"><span class="ts-lbl">내용 <small>(비워도 돼요 · 줄 칸에서 Enter를 누르면 다음 줄이 생겨요)</small></span><div class="ts-rows"></div><button type="button" class="btn small ghost ts-add">${ic('plus')} 내용 줄 추가</button></div>
           <div class="ts-opt"><span>색</span><div class="ts-swatches">${S.TEXT_THEMES.map(([k, n]) => `<button type="button" class="ts-sw ts-${k}" data-theme="${k}" title="${n}" aria-label="${n}" aria-pressed="${t.theme === k}">가</button>`).join('')}</div></div>
           <div class="ts-opt"><span>정렬</span><div class="seg" data-align>${[['center', '가운데'], ['left', '왼쪽']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${t.align === k}">${n}</button>`).join('')}</div></div>
           ${slide ? '' : `<div class="ts-opt"><span>넣을 세트</span><select class="inp" data-set>${ch.sets.map((x) => `<option value="${x.id}" ${x.id === setId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
@@ -1187,6 +1274,37 @@
     const prev = d.querySelector('#tsPrev');
     const draw = () => { prev.innerHTML = S.textSlideHtml({ text: t }); scaleTs(d); };
     $$('[data-t]', d).forEach((inp) => { inp.value = t[inp.dataset.t] || ''; inp.oninput = () => { t[inp.dataset.t] = inp.value; draw(); }; });
+    // 제목·내용: 줄마다 칸 하나. 저장은 줄바꿈(\n)으로 이어 붙인 글
+    $$('[data-lines]', d).forEach((wrap) => {
+      const key = wrap.dataset.lines, max = Number(wrap.dataset.max), rows = wrap.querySelector('.ts-rows'), add = wrap.querySelector('.ts-add');
+      const ph = key === 'title' ? ['예: 오늘 늘봄교실은', '예: 2층 도서실에서 해요', ''] : ['예: 강당 공사로 오늘 하루만 장소를 옮겨요.', '예: 끝나는 시각은 그대로 오후 5시예요.'];
+      const lines = () => $$('input', rows).map((x) => x.value);
+      const sync = () => { t[key] = lines().join('\n').replace(/\n+$/, ''); add.hidden = rows.children.length >= max; draw(); };
+      const row = (v, at) => {
+        const r = document.createElement('div');
+        r.className = 'ts-row';
+        r.innerHTML = `<span class="ts-no"></span><input class="inp" maxlength="${key === 'title' ? 40 : 80}"><button type="button" class="icon-btn" title="이 줄 지우기" aria-label="이 줄 지우기">${ic('x')}</button>`;
+        const inp = r.querySelector('input');
+        inp.value = v || '';
+        inp.oninput = sync;
+        inp.onkeydown = (e) => {
+          if (e.isComposing || e.keyCode === 229) return; // 한글 입력 중인 Enter는 건너뜀
+          if (e.key === 'Enter') { e.preventDefault(); if (rows.children.length < max) { const n = row('', r.nextSibling); renum(); sync(); n.querySelector('input').focus(); } }
+          if (e.key === 'Backspace' && !inp.value && rows.children.length > 1) { e.preventDefault(); const prevR = r.previousElementSibling || r.nextElementSibling; r.remove(); renum(); sync(); const pi = prevR.querySelector('input'); pi.focus(); pi.setSelectionRange(pi.value.length, pi.value.length); }
+          if (e.key === 'ArrowDown' && r.nextElementSibling) r.nextElementSibling.querySelector('input').focus();
+          if (e.key === 'ArrowUp' && r.previousElementSibling) r.previousElementSibling.querySelector('input').focus();
+        };
+        r.querySelector('button').onclick = () => { if (rows.children.length > 1) r.remove(); else inp.value = ''; renum(); sync(); };
+        rows.insertBefore(r, at || null);
+        return r;
+      };
+      const renum = () => $$('.ts-row', rows).forEach((r, i) => { r.querySelector('.ts-no').textContent = i + 1; const inp = r.querySelector('input'); inp.placeholder = ph[i] || ''; inp.setAttribute('aria-label', `${key === 'title' ? '제목' : '내용'} ${i + 1}번째 줄`); });
+      const init = String(t[key] || '').split(/\r?\n/);
+      init.slice(0, max).forEach((v) => row(v));
+      renum();
+      add.hidden = rows.children.length >= max;
+      add.onclick = () => { const n = row(''); renum(); sync(); n.querySelector('input').focus(); };
+    });
     const pick = (sel, fn) => $$(sel, d).forEach((b) => (b.onclick = () => { fn(b); $$(sel, d).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }));
     pick('[data-theme]', (b) => (t.theme = b.dataset.theme));
     pick('[data-align] button', (b) => (t.align = b.dataset.v));
@@ -1196,10 +1314,12 @@
     d.querySelector('[value=no]').onclick = close;
     d.addEventListener('cancel', close);
     d.querySelector('[value=yes]').onclick = () => {
-      t.title = t.title.trim(); t.tag = t.tag.trim(); t.body = t.body.replace(/\s+$/, '');
-      if (!t.title) { d.querySelector('.ts-err').textContent = '제목을 써 주세요. TV에 가장 크게 나오는 글이에요.'; d.querySelector('[data-t=title]').focus(); return; }
+      const clean = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean).join('\n');
+      t.title = clean(t.title); t.body = clean(t.body); t.tag = t.tag.trim();
+      if (!t.title) { d.querySelector('.ts-err').textContent = '제목을 써 주세요. TV에 가장 크게 나오는 글이에요.'; d.querySelector('[data-lines=title] input').focus(); return; }
+      const nm = t.title.replace(/\n/g, ' ');
       if (slide) {
-        if (!slide.name || slide.name === (slide.text || {}).title) slide.name = t.title;
+        if (!slide.name || slide.name === (slide.text || {}).title || slide.name === ((slide.text || {}).title || '').replace(/\n/g, ' ')) slide.name = nm;
         slide.text = t;
         close(); changed({ render: true }); previewSlide(slide.id);
         toast('고쳤어요. TV에는 1~2분 안에 반영돼요.');
@@ -1209,7 +1329,7 @@
       const sc = {};
       if (when === 'today') { sc.from = today; sc.to = today; }
       if (when === 'week') { const e2 = new Date(); e2.setDate(e2.getDate() + ((5 - e2.getDay() + 7) % 7)); sc.from = today; sc.to = S.ymd(e2); }
-      const ns = { id: uid(), type: 'text', key: '', thumbKey: '', name: t.title, text: t, size: 0, w: 1920, h: 1080, dur: 0, enabled: true, seconds: null, fit: null, sound: null, schedule: sc, setId, addedAt: new Date().toISOString() };
+      const ns = { id: uid(), type: 'text', key: '', thumbKey: '', name: nm, text: t, size: 0, w: 1920, h: 1080, dur: 0, enabled: true, seconds: null, fit: null, sound: null, schedule: sc, setId, addedAt: new Date().toISOString() };
       const first = ch.slides.findIndex((x) => x.setId === setId);
       ch.slides.splice(first < 0 ? ch.slides.length : first, 0, ns);
       sortBySets(ch);
@@ -1221,7 +1341,7 @@
     d.showModal();
     draw();
     requestAnimationFrame(() => scaleTs(d));
-    d.querySelector('[data-t=title]').focus();
+    d.querySelector('[data-lines=title] input').focus();
   }
 
   function bindDrop() {
@@ -1282,6 +1402,7 @@
       if (editSched(schedOf(s), e)) { changed({ render: true }); return; }
       const act = btn.dataset.act;
       if (act === 'preview') previewSlide(s.id);
+      if (act === 'view') { previewSlide(s.id); const all = ch.slides.filter(S.hasMedia); viewer(all, all.indexOf(s)); }
       if (act === 'edittext') textEditor(s);
       if (act === 'detail') { openDetails.has(s.id) ? openDetails.delete(s.id) : openDetails.add(s.id); renderPanel(); }
       if (act === 'menu') { e.stopPropagation(); showSlideMenu(btn, ch, i, s); }

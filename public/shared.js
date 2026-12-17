@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.8.0";
+  const APP_VERSION = "1.8.1";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -194,7 +194,7 @@ var __spreadValues = (a, b) => {
     const t = s && s.text || {};
     const theme = t.theme || "navy", align = t.align === "left" ? "left" : "center";
     const body = escT(t.body).replace(/\r?\n/g, "<br>");
-    return '<div class="ts ts-' + theme + " ts-" + align + '"><div class="ts-box">' + (t.tag ? '<span class="ts-tag">' + escT(t.tag) + "</span>" : "") + '<div class="ts-title">' + (escT(t.title) || "&nbsp;") + "</div>" + (t.body ? '<div class="ts-body">' + body + "</div>" : "") + "</div></div>";
+    return '<div class="ts ts-' + theme + " ts-" + align + '"><div class="ts-box">' + (t.tag ? '<span class="ts-tag">' + escT(t.tag) + "</span>" : "") + '<div class="ts-title">' + (escT(t.title).replace(/\r?\n/g, "<br>") || "&nbsp;") + "</div>" + (t.body ? '<div class="ts-body">' + body + "</div>" : "") + "</div></div>";
   }
   function fitText(el) {
     if (!el) return;

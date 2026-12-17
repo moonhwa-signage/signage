@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.8.0';
+  const APP_VERSION = '1.8.1';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -178,7 +178,7 @@
     const body = escT(t.body).replace(/\r?\n/g, '<br>');
     return '<div class="ts ts-' + theme + ' ts-' + align + '"><div class="ts-box">' +
       (t.tag ? '<span class="ts-tag">' + escT(t.tag) + '</span>' : '') +
-      '<div class="ts-title">' + (escT(t.title) || '&nbsp;') + '</div>' +
+      '<div class="ts-title">' + (escT(t.title).replace(/\r?\n/g, '<br>') || '&nbsp;') + '</div>' +
       (t.body ? '<div class="ts-body">' + body + '</div>' : '') + '</div></div>';
   }
   // 글이 길면 화면에 들어갈 때까지 글자를 줄임 (el: .ts 요소)
