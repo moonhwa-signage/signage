@@ -5,7 +5,7 @@
   // 체험 모드(/?demo=1): 비밀번호 없이 예시 자료로 써 보기. 서버에는 아무것도 저장하지 않음
   const DEMO = new URLSearchParams(location.search).get('demo') === '1';
   // 파일 주소: 체험용 예시 파일(/demo/…)이나 체험 중 올린 파일(blob:)은 그대로, 나머지는 서버 파일
-  const mediaSrc = (k) => (/^(\/|blob:|data:)/.test(k || '') ? k : '/media/' + k);
+  const mediaSrc = (k) => (/^(\/|blob:|data:|https?:)/.test(k || '') ? k : '/media/' + k);
   const remember = (k, v) => { if (!DEMO) try { localStorage.setItem(k, v); } catch {} };
 
   const $ = (s, el = document) => el.querySelector(s);
@@ -21,6 +21,7 @@
     grip: '<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>',
     more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     down: '<path d="M6 9l6 6 6-6"/>', up: '<path d="M18 15l-6-6-6 6"/>',
+    ytplay: '<rect x="2.5" y="5.5" width="19" height="13" rx="3.5"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/>',
     left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12.5A1.5 1.5 0 0 0 8 21h8a1.5 1.5 0 0 0 1.5-1.5l1-12.5M9 7V4.5h6V7"/>',
@@ -61,6 +62,7 @@
   async function demoApi(path, opt = {}) {
     const m = opt.method || 'GET';
     await new Promise((r) => setTimeout(r, 150));
+    if (path.startsWith('/api/yt')) return (await fetch(path)).json();
     if (path === '/api/state' && m === 'GET') {
       const r = await fetch('/demo/state.json', { cache: 'no-store' });
       return { state: await r.json(), rev: demoRev, appVersion: S.APP_VERSION };
@@ -543,7 +545,7 @@
   function cycleSeconds(ch) {
     const st = ch.settings, now = new Date();
     const v = viewOf(ch);
-    return ch.slides.filter((s) => S.isPlayable(s, now, v)).reduce((a, s) => a + (s.type === 'video' ? s.dur || 0 : s.seconds || st.interval), 0);
+    return ch.slides.filter((s) => S.isPlayable(s, now, v)).reduce((a, s) => a + (s.type === 'video' ? s.dur || 0 : s.type === 'youtube' ? s.seconds || 0 : s.seconds || st.interval), 0);
   }
   function fmtLong(sec) { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m ? `${m}분${s ? ' ' + s + '초' : ''}` : `${s}초`; }
 
@@ -762,6 +764,11 @@
         <span class="tc-txt"><b>글자로 공지 만들기</b><small>사진 없이 제목과 내용만 써서 바로 공지 슬라이드를 만들어요</small></span>
         <span class="tc-go">${ic('plus')} 만들기</span>
       </button>
+      <button class="text-cta yt-cta" id="newYt" type="button">
+        <span class="tc-ic">${ic('ytplay')}</span>
+        <span class="tc-txt"><b>유튜브 영상 넣기</b><small>유튜브 주소만 붙여 넣으면 TV에서 그 영상이 재생돼요 (인터넷 필요)</small></span>
+        <span class="tc-go">${ic('plus')} 넣기</span>
+      </button>
       ${ch.slides.length ? selectBarHtml(ch) : ''}
       <div class="slides" id="slideList">${ch.sets.map((x, si) => {
         const list = slidesIn(ch, x.id);
@@ -792,6 +799,7 @@
     renderUploads();
     bindDrop();
     $('#newText').onclick = () => textEditor();
+    $('#newYt').onclick = () => ytEditor();
     $('#datePrev').onclick = datePreview;
     bindEnded(ch);
     bindSlideList();
@@ -1006,11 +1014,15 @@
   function slideHtml(s, i, st, ch, total) {
     const status = S.slideStatus(s, new Date(), { sets: ch.sets.map((x) => ({ id: x.id, schedule: x.schedule, on: isOn(ch, x) })) });
     const ratio = s.w && s.h ? s.w / s.h : 16 / 9;
-    const off169 = s.type !== 'text' && Math.abs(ratio - 16 / 9) > 0.03;
+    const off169 = s.type !== 'text' && s.type !== 'youtube' && Math.abs(ratio - 16 / 9) > 0.03;
     const fitMode = s.fit || st.fit;
     const meta = [];
     if (s.type === 'video') {
       meta.push(`영상 ${fmtDur(s.dur)}`);
+      meta.push((s.sound ?? st.video.sound) ? '소리 켬' : '소리 끔');
+    } else if (s.type === 'youtube') {
+      const y = s.yt || {};
+      meta.push(`유튜브${y.start ? ` · ${S.secText(y.start)}부터` : ''}${y.end ? ` · ${S.secText(y.end)}까지` : ''} · ${s.seconds ? `${s.seconds}초만` : '끝까지'}`);
       meta.push((s.sound ?? st.video.sound) ? '소리 켬' : '소리 끔');
     } else meta.push(`${s.type === 'text' ? '글자 공지' : '사진'} · ${s.seconds || st.interval}초`);
     if (off169) meta.push(`<span class="warn" title="${s.w}×${s.h}">16:9 아님 · ${fitMode === 'cover' ? '꽉 채우기(가장자리 잘림)' : '전체 보이기(여백)'}</span>`);
@@ -1023,7 +1035,7 @@
         <div class="s-handle" title="끌어서 순서·세트 바꾸기">${ic('grip')}</div>
         <div class="s-thumb" data-act="view" title="크게 보기">
           ${thumbHtml(s)}
-          <span class="badge">${s.type === 'video' ? ic('video') + fmtDur(s.dur) : i + 1}</span>
+          <span class="badge">${s.type === 'video' ? ic('video') + fmtDur(s.dur) : s.type === 'youtube' ? ic('ytplay') + 'YouTube' : i + 1}</span>
         </div>
         <div class="s-info">
           <input class="s-name" value="${esc(s.name)}" data-sf="name" aria-label="슬라이드 이름" maxlength="60">
@@ -1053,11 +1065,14 @@
   function detailHtml(s, st) {
     const sc = s.schedule || {};
     return `<div class="s-detail fields">
-      ${s.type === 'video'
+      ${s.type === 'youtube'
+        ? `<div class="field"><span class="lbl">유튜브</span><div class="row"><span>${s.seconds ? `${s.seconds}초만 재생` : '영상 끝까지 재생'}</span><button class="btn small" data-act="edityt">${ic('ytplay')} 주소·재생 구간 고치기</button></div></div>
+           <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
+        : s.type === 'video'
         ? `<div class="field"><span class="lbl">보여 주는 시간</span><span>영상 길이만큼 끝까지 (${fmtDur(s.dur)})</span></div>
            <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
         : `<div class="field"><label for="sec-${s.id}">보여 주는 시간</label><div class="row"><input id="sec-${s.id}" class="inp num" type="number" min="2" max="600" placeholder="${st.interval}" value="${s.seconds || ''}" data-sf="seconds"> 초 <span class="muted small-text">비우면 기본 ${st.interval}초</span></div></div>`}
-      ${s.type === 'text' ? `<div class="field"><span class="lbl">글자</span><div class="row"><button class="btn small" data-act="edittext">${ic('text')} 글자·색 고치기</button></div></div>` : `<div class="field"><span class="lbl">화면 맞춤</span>${segSlide('fit', s.fit ?? null, [[null, `기본 (${st.fit === 'cover' ? '꽉 채우기' : '전체 보이기'})`], ['contain', '전체 보이기'], ['cover', '꽉 채우기']])}</div>`}
+      ${s.type === 'youtube' ? '' : s.type === 'text' ? `<div class="field"><span class="lbl">글자</span><div class="row"><button class="btn small" data-act="edittext">${ic('text')} 글자·색 고치기</button></div></div>` : `<div class="field"><span class="lbl">화면 맞춤</span>${segSlide('fit', s.fit ?? null, [[null, `기본 (${st.fit === 'cover' ? '꽉 채우기' : '전체 보이기'})`], ['contain', '전체 보이기'], ['cover', '꽉 채우기']])}</div>`}
       ${schedFields(sc, '마지막 날이 지나면 TV에서 저절로 빠져요. 비워 두면 늘 보여요.')}
     </div>`;
   }
@@ -1247,13 +1262,13 @@
       else {
         // 먼저 작은 그림을 늘려 바로 보이고, 원본(사진)이 받아지면 선명하게 바꿈
         box.innerHTML = `<img src="${esc(mediaSrc(s.thumbKey || s.key))}" alt="">`;
-        if (s.type !== 'video' && s.thumbKey && s.thumbKey !== s.key) {
+        if (s.type === 'image' && s.thumbKey && s.thumbKey !== s.key) {
           const hi = new Image();
           hi.onload = () => { if (curEl === el) { const im = box.querySelector('img'); if (im) im.src = hi.src; } };
           hi.src = mediaSrc(s.key);
         }
       }
-      const kind = s.type === 'video' ? `영상 · ${fmtDur(s.dur)}` : s.type === 'text' ? '글자 공지' : '사진';
+      const kind = s.type === 'video' ? `영상 · ${fmtDur(s.dur)}` : s.type === 'youtube' ? '유튜브' : s.type === 'text' ? '글자 공지' : '사진';
       pop.querySelector('.peek-cap').innerHTML = `<b>${esc(s.name || '')}</b><span>${kind} · 누르면 크게 보기</span>`;
       const host = el.closest('dialog') || document.body; // 창(날짜별 미리 확인) 안에서는 창 위에 띄움
       if (pop.parentNode !== host) host.appendChild(pop);
@@ -1307,8 +1322,11 @@
     function show() {
       const s = list[idx];
       box.querySelectorAll('video').forEach((v) => v.pause());
-      if (s.type === 'video') {
-        box.innerHTML = `<video src="${esc(mediaSrc(s.key))}" controls autoplay playsinline ${s.sound === false ? 'muted' : ''}></video><div class="lb-hit" title="누르면 전체 화면"></div>`;
+      if (s.type === 'youtube') {
+        const y = s.yt || {};
+        box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${esc(y.id)}?autoplay=1&rel=0&playsinline=1${y.start ? '&start=' + y.start : ''}${y.end ? '&end=' + y.end : ''}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen title="${esc(s.name)}"></iframe>`;
+      } else if (s.type === 'video') {
+        box.innerHTML = `<video src=""${esc(mediaSrc(s.key))}" controls autoplay playsinline ${s.sound === false ? 'muted' : ''}></video><div class="lb-hit" title="누르면 전체 화면"></div>`;
       } else if (s.type === 'text') {
         box.innerHTML = `<div class="ts-thumb lb-hit-el">${S.textSlideHtml(s)}</div>`;
       } else {
@@ -1360,6 +1378,101 @@
     d.showModal();
     show();
     stage.focus(); // 첫 단추에 초점 테두리가 생기지 않게
+  }
+
+  /* ---------- 유튜브 영상 넣기·고치기 ---------- */
+  function ytEditor(slide = null) {
+    const ch = cur();
+    const y0 = slide ? slide.yt || {} : {};
+    let info = null, id = y0.id || '', setId = slide ? slide.setId : uploadSetId, when = 'always', lenMode = slide && slide.seconds ? 'sec' : 'end', reqNo = 0;
+    const d = document.createElement('dialog');
+    d.className = 'ts-dialog yt-dialog';
+    d.innerHTML = `<h3>${slide ? '유튜브 영상 고치기' : '유튜브 영상 넣기'}</h3>
+      <div class="ts-edit">
+        <div class="ts-preview"><div class="yt-prev" id="ytPrev"><span>주소를 넣으면 영상 그림이 보여요</span></div><p class="yt-state" id="ytState" role="status"></p></div>
+        <div class="ts-fields">
+          <label>유튜브 주소<input class="inp" id="ytUrl" placeholder="예: https://youtu.be/xxxxxxxxxxx" autocomplete="off" spellcheck="false"></label>
+          <label>슬라이드 이름<input class="inp" id="ytName" maxlength="60" placeholder="주소를 넣으면 영상 제목이 저절로 들어가요"></label>
+          <div class="ts-opt"><span>시작 위치</span><input class="inp time-in" id="ytStart" placeholder="0:00" inputmode="numeric"><span class="muted small-text">끝 위치</span><input class="inp time-in" id="ytEnd" placeholder="끝까지" inputmode="numeric"></div>
+          <div class="ts-opt"><span>재생 길이</span><div class="seg" data-len>${[['end', '영상 끝까지'], ['sec', '정한 시간만']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === lenMode}">${n}</button>`).join('')}</div><span id="ytSecBox" ${lenMode === 'sec' ? '' : 'hidden'}><input class="inp num" id="ytSec" type="number" min="5" max="3600" value="${slide && slide.seconds ? slide.seconds : 60}"> 초</span></div>
+          ${slide ? '' : `<div class="ts-opt"><span>넣을 세트</span><select class="inp" data-set>${ch.sets.map((x) => `<option value="${x.id}" ${x.id === setId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
+          <div class="ts-opt"><span>보여 줄 기간</span><div class="seg" data-when>${[['always', '계속'], ['today', '오늘만'], ['week', '이번 주까지']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === when}">${n}</button>`).join('')}</div></div>`}
+          <p class="note yt-note">${ic('warn')}<span>유튜브는 <b>TV가 인터넷에 연결돼 있을 때만</b> 재생돼요(끊기면 건너뜀). 영상에 따라 광고가 나오거나, 퍼가기를 막아 둔 영상은 재생되지 않아요. 소리는 [화면 꾸미기 → 영상 → 소리]를 따라요.</span></p>
+        </div>
+      </div>
+      <p class="ts-err" role="alert"></p>
+      <div class="acts"><button class="btn" value="no">취소</button><button class="btn primary" value="yes">${slide ? '고친 내용 저장' : '영상 넣기'}</button></div>`;
+    document.body.appendChild(d);
+    const $d = (q) => d.querySelector(q);
+    const urlIn = $d('#ytUrl'), nameIn = $d('#ytName'), startIn = $d('#ytStart'), endIn = $d('#ytEnd'), stEl = $d('#ytState'), prev = $d('#ytPrev');
+    if (slide) { urlIn.value = `https://youtu.be/${y0.id}`; nameIn.value = slide.name || ''; startIn.value = y0.start ? S.secText(y0.start) : ''; endIn.value = y0.end ? S.secText(y0.end) : ''; }
+    let nameTouched = !!slide;
+    nameIn.oninput = () => (nameTouched = true);
+    const setState = (cls, html) => { stEl.className = 'yt-state ' + cls; stEl.innerHTML = html; };
+    async function check() {
+      const r = S.parseYouTube(urlIn.value);
+      if (!urlIn.value.trim()) { id = ''; info = null; prev.innerHTML = '<span>주소를 넣으면 영상 그림이 보여요</span>'; setState('', ''); return; }
+      if (!r) { id = ''; info = null; prev.innerHTML = '<span>유튜브 주소가 아니에요</span>'; setState('bad', `${ic('warn')} 유튜브 주소를 찾지 못했어요. 유튜브의 [공유] 단추로 복사한 주소를 붙여 넣어 주세요.`); return; }
+      const changedId = r.id !== id;
+      id = r.id;
+      if (changedId && r.start && !startIn.value) startIn.value = S.secText(r.start);
+      prev.innerHTML = `<img src="${S.ytThumb(id)}" alt=""><span class="yt-badge">YouTube</span>`;
+      if (!changedId && info) return;
+      info = null;
+      setState('', '영상을 확인하는 중…');
+      const my = ++reqNo;
+      try {
+        const res = await (await fetch('/api/yt?id=' + id)).json();
+        if (my !== reqNo) return;
+        info = res;
+        if (res.ok) { setState('ok', `${ic('check')}<span>넣을 수 있는 영상이에요${res.author ? ` · ${esc(res.author)}` : ''}</span>`); if (!nameTouched && res.title) nameIn.value = res.title.slice(0, 60); }
+        else if (res.reason === 'noembed') setState('bad', `${ic('warn')}<span>이 영상은 올린 사람이 <b>다른 곳에서 재생하지 못하게</b> 막아 두었어요. TV에서 재생되지 않아요.</span>`);
+        else if (res.reason === 'notfound') setState('bad', `${ic('warn')} 영상을 찾을 수 없어요. 지워졌거나 비공개 영상일 수 있어요.`);
+        else setState('', '영상 정보를 확인하지 못했어요(인터넷 확인). 넣을 수는 있어요.');
+      } catch { if (my === reqNo) setState('', '영상 정보를 확인하지 못했어요(인터넷 확인). 넣을 수는 있어요.'); }
+    }
+    let t;
+    urlIn.oninput = () => { clearTimeout(t); t = setTimeout(check, 350); };
+    urlIn.onpaste = () => setTimeout(check, 30);
+    const pick = (sel, fn) => $$(sel, d).forEach((b) => (b.onclick = () => { fn(b); $$(sel, d).forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
+    pick('[data-len] button', (b) => { lenMode = b.dataset.v; $d('#ytSecBox').hidden = lenMode !== 'sec'; });
+    pick('[data-when] button', (b) => (when = b.dataset.v));
+    const sel = $d('[data-set]'); if (sel) sel.onchange = () => (setId = sel.value);
+    const close = () => { d.close(); d.remove(); };
+    $d('[value=no]').onclick = close;
+    d.addEventListener('cancel', close);
+    $d('[value=yes]').onclick = () => {
+      const err = (m, el) => { $d('.ts-err').textContent = m; if (el) el.focus(); };
+      if (!id) return err('유튜브 주소를 넣어 주세요.', urlIn);
+      if (info && !info.ok && info.reason !== 'net' && !d.dataset.forced) { d.dataset.forced = '1'; return err('위에 적힌 문제 때문에 TV에서 재생되지 않을 수 있어요. 그래도 넣으려면 한 번 더 눌러 주세요.'); }
+      const start = S.parseSec(startIn.value), end = endIn.value.trim() ? S.parseSec(endIn.value) : 0;
+      if (isNaN(start) || isNaN(end)) return err('시작·끝 위치는 1:30처럼 ‘분:초’나 90처럼 ‘초’로 써 주세요.', isNaN(start) ? startIn : endIn);
+      if (end && end <= start) return err('끝 위치가 시작 위치보다 뒤여야 해요.', endIn);
+      const secs = lenMode === 'sec' ? Math.max(5, Math.min(3600, Number($d('#ytSec').value) || 60)) : null;
+      const name = nameIn.value.trim() || (info && info.title) || '유튜브 영상';
+      const yt = { id, start: start || 0, end: end || 0 };
+      if (slide) {
+        Object.assign(slide, { name, yt, thumbKey: S.ytThumb(id), seconds: secs });
+        close(); changed({ render: true }); previewSlide(slide.id);
+        toast('고쳤어요. TV에는 1~2분 안에 반영돼요.');
+        return;
+      }
+      const today = S.ymd(new Date());
+      const sc = {};
+      if (when === 'today') { sc.from = today; sc.to = today; }
+      if (when === 'week') { const e2 = new Date(); e2.setDate(e2.getDate() + ((5 - e2.getDay() + 7) % 7)); sc.from = today; sc.to = S.ymd(e2); }
+      const ns = { id: uid(), type: 'youtube', key: '', thumbKey: S.ytThumb(id), yt, name, size: 0, w: 1920, h: 1080, dur: 0, enabled: true, seconds: secs, fit: null, sound: null, schedule: sc, setId, addedAt: new Date().toISOString() };
+      const first = ch.slides.findIndex((x) => x.setId === setId);
+      ch.slides.splice(first < 0 ? ch.slides.length : first, 0, ns);
+      sortBySets(ch);
+      close(); changed({ render: true });
+      setTimeout(() => previewSlide(ns.id), 800);
+      const x = setById(ch, setId);
+      toast(`‘${x.name}’ 세트 맨 앞에 넣었어요.${isOn(ch, x) ? ' TV에는 1~2분 안에 나와요.' : ' 이 세트는 꺼져 있어서 켜야 TV에 나와요.'}`);
+    };
+    d.showModal();
+    urlIn.focus();
+    if (slide) check();
   }
 
   /* ---------- 글자 공지 만들기·고치기 ---------- */
@@ -1528,6 +1641,7 @@
       if (act === 'preview') previewSlide(s.id);
       if (act === 'view') { previewSlide(s.id); const all = ch.slides.filter(S.hasMedia); viewer(all, all.indexOf(s)); }
       if (act === 'edittext') textEditor(s);
+      if (act === 'edityt') ytEditor(s);
       if (act === 'detail') { openDetails.has(s.id) ? openDetails.delete(s.id) : openDetails.add(s.id); renderPanel(); }
       if (act === 'menu') { e.stopPropagation(); showSlideMenu(btn, ch, i, s); }
     });

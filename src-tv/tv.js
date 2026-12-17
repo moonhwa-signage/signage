@@ -43,7 +43,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   fit();
 
   /* ---------- 미디어 주소 (받아 둔 파일이 있으면 그것 사용 → 인터넷이 끊겨도 재생) ---------- */
-  const netUrl = (key) => (/^(\/|blob:|data:)/.test(key) ? key : '/media/' + key); // 체험용 예시 파일(/demo/…)·체험 중 올린 파일(blob:)은 그대로
+  const netUrl = (key) => (/^(\/|blob:|data:|https?:)/.test(key) ? key : '/media/' + key); // 체험용 예시 파일(/demo/…)·체험 중 올린 파일(blob:)은 그대로
   async function mediaUrl(key) {
     if (!key) return '';
     if (blobUrls.has(key)) return blobUrls.get(key);
@@ -133,6 +133,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     const now = new Date();
     return S.orderedSlides(channel).filter((s) => S.hasMedia(s) && S.isPlayable(s, now, channel));
   }
+  let lastTried = null;
   function pickNext() {
     const list = playable();
     if (!list.length) return null;
@@ -145,10 +146,11 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
       const id = shuffleQueue.shift();
       return list.find((s) => s.id === id);
     }
-    if (!current) return list[0];
-    // 지금 슬라이드의 원래 순서 다음 것 (꺼진 것은 건너뜀)
-    const all = S.orderedSlides(channel); // 세트 순서대로
-    const pos = all.findIndex((s) => s.id === current.slide.id);
+    // 마지막으로 '보여 주려고 했던' 슬라이드의 다음 것. 불러오기에 실패한 슬라이드를 다시 고르며 멈추지 않게
+    const ref = lastTried || (current && current.slide.id);
+    if (!ref) return list[0];
+    const all = S.orderedSlides(channel); // 세트 순서대로 (꺼진 것은 건너뜀)
+    const pos = all.findIndex((s) => s.id === ref);
     for (let i = 1; i <= all.length; i++) {
       const s = all[(Math.max(pos, -1) + i + all.length) % all.length];
       if (list.includes(s)) return s;
@@ -171,6 +173,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
       retryTimer = setTimeout(next, 15000);
       return;
     }
+    lastTried = s.id;
     if (current && current.slide.id === s.id) { // 한 개뿐일 때
       if (current.video) { current.video.currentTime = 0; current.video.play().catch(() => {}); armVideo(current.video, s); }
       else advanceTimer = setTimeout(next, (s.seconds || st.interval) * 1000);
@@ -181,6 +184,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
 
   const layers = [$('#layerA'), $('#layerB')];
   function freeLayer(layer) {
+    if (layer._yt) { try { layer._yt.destroy(); } catch (e) {} layer._yt = null; }
     layer.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); });
     layer.innerHTML = '';
     layer.className = 'layer';
@@ -191,14 +195,27 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     const layer = current?.layer === layers[0] ? layers[1] : layers[0];
     const old = current;
     freeLayer(layer);
-    const url = s.type === 'text' ? '' : await mediaUrl(s.key);
+    const url = s.type === 'text' || s.type === 'youtube' ? '' : await mediaUrl(s.key);
     const fitMode = s.fit || st.fit;
     let el, video = null;
-    if (s.type !== 'text' && fitMode === 'contain' && st.fitBg === 'blur') {
+    let yt = null;
+    if (s.type !== 'text' && s.type !== 'youtube' && fitMode === 'contain' && st.fitBg === 'blur') {
       const bgUrl = s.type === 'video' ? (s.thumbKey ? await mediaUrl(s.thumbKey) : '') : url;
       if (bgUrl) { const bg = new Image(); bg.className = 'blurbg'; bg.src = bgUrl; bg.alt = ''; layer.appendChild(bg); }
     }
-    if (s.type === 'text') {
+    if (s.type === 'youtube') {
+      // 유튜브: 인터넷이 있어야 재생됨. 안 되면(인터넷 끊김, 퍼가기 막힌 영상 등) 건너뜀
+      if (navigator.onLine === false) { advanceTimer = setTimeout(next, 1500); return; }
+      const box = document.createElement('div');
+      box.className = 'media yt';
+      const holder = document.createElement('div');
+      box.appendChild(holder);
+      layer.appendChild(box);
+      el = box;
+      yt = await makeYT(holder, layer, s);
+      if (!yt) { console.warn('유튜브 재생 실패', s.name); freeLayer(layer); advanceTimer = setTimeout(next, 1500); return; }
+      startYT(yt, s);
+    } else if (s.type === 'text') {
       const box = document.createElement('div');
       box.className = 'media';
       box.innerHTML = S.textSlideHtml(s);
@@ -244,6 +261,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     current = { slide: s, layer, el, video };
     $('#empty').hidden = true;
     if (video) armVideo(video, s);
+    else if (yt) armYT(yt, s, layer);
     else advanceTimer = setTimeout(next, Math.max(2, s.seconds || st.interval) * 1000);
   }
 
@@ -256,6 +274,78 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
   }
 
   function wantsSound(s) { return !PREVIEW && (s.sound ?? st.video.sound) === true; }
+  /* ---------- 유튜브 ---------- */
+  let ytApi = null;
+  function loadYT() {
+    if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+    if (ytApi) return ytApi;
+    ytApi = new Promise((res, rej) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (prev) prev(); res(window.YT); };
+      const sc = document.createElement('script');
+      sc.src = 'https://www.youtube.com/iframe_api';
+      sc.async = true;
+      sc.onerror = () => { ytApi = null; rej(new Error('유튜브에 연결하지 못함')); };
+      document.head.appendChild(sc);
+      setTimeout(() => { if (!(window.YT && window.YT.Player)) { ytApi = null; rej(new Error('유튜브 연결 시간 초과')); } }, 15000);
+    });
+    return ytApi;
+  }
+  // 플레이어를 만들고 준비될 때까지 기다림 (15초). 실패하면 null
+  async function makeYT(holder, layer, s) {
+    let YT;
+    try { YT = await loadYT(); } catch (e) { console.warn(e.message); return null; }
+    return new Promise((resolve) => {
+      let done = false;
+      const fin = (v) => { if (!done) { done = true; resolve(v); } };
+      const y = s.yt || {};
+      const pv = { autoplay: 1, mute: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 };
+      if (y.start) pv.start = y.start;
+      if (y.end) pv.end = y.end;
+      let player;
+      try {
+        player = new YT.Player(holder, {
+          host: 'https://www.youtube-nocookie.com', videoId: y.id, width: '100%', height: '100%', playerVars: pv,
+          events: {
+            onReady: () => fin(player),
+            onError: (e) => { console.warn('유튜브 오류', e.data); if (!done) fin(null); else if (current && current.layer === layer) { clearTimers(); advanceTimer = setTimeout(next, 1000); } },
+            onStateChange: (e) => { if (e.data === 0 && current && current.layer === layer) next(); }, // 0 = 끝남
+          },
+        });
+      } catch (e) { fin(null); return; }
+      layer._yt = player;
+      setTimeout(() => fin(null), 15000);
+    });
+  }
+  function startYT(p, s) {
+    try {
+      if (wantsSound(s) && audioUnlocked) { p.unMute(); p.setVolume(Math.max(0, Math.min(100, st.video.volume ?? 70))); }
+      else if (wantsSound(s)) hint('소리를 켜려면 화면을 한 번 눌러 주세요', 10000);
+      p.playVideo();
+    } catch (e) {}
+  }
+  function armYT(p, s, layer) {
+    clearTimeout(safetyTimer);
+    if (s.seconds) { advanceTimer = setTimeout(next, Math.max(5, s.seconds) * 1000); return; } // 정해 둔 시간만 재생
+    let d = 0;
+    try { d = p.getDuration() || 0; } catch (e) {}
+    const y = s.yt || {};
+    const len = d ? (y.end || d) - (y.start || 0) : 0;
+    safetyTimer = setTimeout(next, ((len > 0 ? len : 900) + 20) * 1000); // 끝 신호를 놓쳐도 멈추지 않게 (길이를 모르면 15분)
+    // 자동 재생이 막혀 멈춰 있으면 소리 끄고 다시, 그래도 안 되면 건너뜀
+    setTimeout(() => {
+      if (!current || current.layer !== layer) return;
+      let stt = -1; try { stt = p.getPlayerState(); } catch (e) {}
+      if (stt === 1 || stt === 3 || stt === 0) return;
+      try { p.mute(); p.playVideo(); } catch (e) {}
+      setTimeout(() => {
+        if (!current || current.layer !== layer) return;
+        let s2 = -1; try { s2 = p.getPlayerState(); } catch (e) {}
+        if (s2 !== 1 && s2 !== 3 && s2 !== 0) { clearTimers(); next(); }
+      }, 6000);
+    }, 5000);
+  }
+
   function setSound(video, s) {
     const want = wantsSound(s);
     video.volume = Math.max(0, Math.min(1, (st.video.volume ?? 70) / 100));
@@ -554,6 +644,7 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     if (PREVIEW) return;
     audioUnlocked = true;
     if (current?.video && current.video.dataset.wantSound) { current.video.muted = false; current.video.play().catch(() => {}); }
+    if (current?.layer?._yt && current.slide && wantsSound(current.slide)) { try { current.layer._yt.unMute(); current.layer._yt.setVolume(Math.max(0, Math.min(100, st.video.volume ?? 70))); } catch (e) {} }
     if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
   }
   addEventListener(PRESS, unlock);

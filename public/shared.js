@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.8.6";
+  const APP_VERSION = "1.9.0";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -211,7 +211,39 @@ var __spreadValues = (a, b) => {
       el.style.fontSize = (16 * k).toFixed(1) + "px";
     }
   }
-  const hasMedia = (s) => !!(s && (s.key || s.type === "text"));
+  const hasMedia = (s) => !!(s && (s.key || s.type === "text" || s.type === "youtube" && s.yt && s.yt.id));
+  function parseYouTube(text) {
+    const t = String(text || "").trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(t)) return { id: t, start: 0 };
+    let m = t.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/|v\/))([A-Za-z0-9_-]{11})/i);
+    if (!m) return null;
+    const id = m[1];
+    let start = 0;
+    const q = t.match(/[?&#](?:t|start)=([0-9hms]+)/i);
+    if (q) {
+      const v = q[1];
+      if (/^\d+$/.test(v)) start = Number(v);
+      else {
+        const h = v.match(/(\d+)h/), mi = v.match(/(\d+)m/), se = v.match(/(\d+)s/);
+        start = (h ? h[1] * 3600 : 0) + (mi ? mi[1] * 60 : 0) + (se ? Number(se[1]) : 0);
+      }
+    }
+    return { id, start };
+  }
+  const ytThumb = (id) => "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+  function secText(n) {
+    n = Math.max(0, Math.round(Number(n) || 0));
+    const h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60), x = n % 60;
+    return (h ? h + ":" + pad(m) : m) + ":" + pad(x);
+  }
+  function parseSec(v) {
+    v = String(v || "").trim();
+    if (!v) return 0;
+    if (/^\d+$/.test(v)) return Number(v);
+    const p = v.split(":").map(Number);
+    if (p.some(isNaN)) return NaN;
+    return p.reduce((a, x) => a * 60 + x, 0);
+  }
   function shortId(id) {
     if (!id) return "";
     const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -245,5 +277,5 @@ var __spreadValues = (a, b) => {
     const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16) || 0;
     return "rgba(".concat(n >> 16 & 255, ",").concat(n >> 8 & 255, ",").concat(n & 255, ",").concat(Math.max(0, Math.min(100, opacityPct)) / 100, ")");
   }
-  g.Signage = { TEXT_THEMES, textSlideHtml, fitText, hasMedia, schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
+  g.Signage = { parseYouTube, ytThumb, secText, parseSec, TEXT_THEMES, textSlideHtml, fitText, hasMedia, schedStatus, shortId, tickerLines, APP_VERSION, DEFAULTS, setsOf, setFor, orderedSlides, deviceSets, forDevice, POSITIONS, CITIES, DAY, merge, settingsOf, slideStatus, isPlayable, scheduleText, isSleeping, weatherInfo, weatherSvg, clockText, hexA, ymd, hm, pad };
 })(window);

@@ -93,6 +93,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
       <li><a href="#words">꼭 알아 둘 낱말 4개</a></li>
       <li><a href="#slides">사진·영상 올리기와 세트</a></li>
       <li><a href="#text">글자로 공지 만들기</a></li>
+      <li><a href="#youtube">유튜브 영상 넣기</a></li>
       <li><a href="#calendar">날짜별로 미리 확인</a></li>
       <li><a href="#look">화면 꾸미기</a></li>
       <li><a href="#tv">TV에 띄우기</a></li>
@@ -116,7 +117,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
       <div class="tip"><b>처음 쓰는 순서</b>
         <ol class="steps" style="margin:6px 0 0">
           <li><a href="#words">세트</a>를 정해요. 예) ‘평상시’, ‘학교 행사일’</li>
-          <li>세트에 <a href="#slides">사진·영상을 올리거나</a> <a href="#text">글자로 공지를 만들어요</a>.</li>
+          <li>세트에 <a href="#slides">사진·영상을 올리거나</a>, <a href="#text">글자로 공지를 만들거나</a>, <a href="#youtube">유튜브 영상을 넣어요</a>.</li>
           <li><a href="#look">화면 꾸미기</a>에서 시계·한 줄 문구·로고를 정해요.</li>
           <li><a href="#tv">TV에서 짧은 주소를 열어</a> 연결해요.</li>
           <li>그다음부터는 관리 화면에서 바꾸기만 하면 TV가 알아서 따라와요.</li>
@@ -143,7 +144,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
       <p>이 네 가지만 이해하면 나머지는 쉬워요.</p>
       <table>
         <tr><th>낱말</th><th>뜻</th><th>예</th></tr>
-        <tr><td>슬라이드</td><td>TV에 한 장씩 나오는 사진, 영상, 또는 글자 공지 하나</td><td>‘12월 학교 일정’ 사진</td></tr>
+        <tr><td>슬라이드</td><td>TV에 한 장씩 나오는 사진, 영상, 글자 공지, 또는 유튜브 영상 하나</td><td>‘12월 학교 일정’ 사진</td></tr>
         <tr><td>세트</td><td>슬라이드를 묶어 둔 꾸러미. 꾸러미째 켜고 끌 수 있어요.</td><td>‘평상시’, ‘학교 행사일’</td></tr>
         <tr><td>화면</td><td>TV에 나오는 구성 하나. 어떤 세트를 켤지, 시계·문구를 어떻게 꾸밀지가 화면마다 달라요.</td><td>‘1층 현관’, ‘늘봄교실’</td></tr>
         <tr><td>TV</td><td>실제 기계. 화면 코드 6자리를 넣으면 그 화면을 보여 줘요.</td><td>‘현관 TV’, ‘행정실 앞 TV’</td></tr>
@@ -213,8 +214,30 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
       <p>글이 길면 TV 화면에 들어가도록 글자가 저절로 작아져요. 그래도 TV에서는 멀리서 보니 <b>제목은 한 줄, 내용은 두세 줄</b>이 가장 잘 읽혀요. 다 만든 뒤에는 슬라이드의 <b>⌄ → [글자·색 고치기]</b>로 고칠 수 있어요.</p>
     </section>
 
+    <section id="youtube">
+      <h2><span class="n">6</span>유튜브 영상 넣기</h2>
+      <p>유튜브 주소만 붙여 넣으면 TV에서 그 영상이 재생돼요. 파일을 올리지 않으니 저장 공간도 쓰지 않아요.</p>
+      <figure><img src="/guide/yt-editor.jpg" alt="유튜브 영상 넣기 창: 주소 칸, 영상 그림, 넣을 수 있는 영상인지 확인 결과, 시작·끝 위치, 재생 길이" loading="lazy" width="920" height="586"></figure>
+      <ol class="steps">
+        <li>유튜브에서 영상의 <b>[공유] → [복사]</b>로 주소를 복사해요.</li>
+        <li>[슬라이드] 탭의 <b>빨간색 [유튜브 영상 넣기]</b>를 누르고 주소 칸에 붙여 넣어요.</li>
+        <li>영상 그림과 제목이 저절로 나오고, <b>넣을 수 있는 영상인지</b> 바로 알려 줘요. 올린 사람이 다른 곳에서 재생하지 못하게 막아 둔 영상은 빨간 글씨로 알려 줘요.</li>
+        <li>필요하면 <b>시작 위치</b>(예: 1:30)와 <b>끝 위치</b>를 정해요. 주소에 시작 시각(<code>t=90</code>)이 들어 있으면 저절로 채워져요.</li>
+        <li><b>재생 길이</b>: ‘영상 끝까지’ 또는 ‘정한 시간만’(예: 60초). 긴 영상은 앞부분만 보여 주고 넘어가게 할 때 써요.</li>
+        <li><b>[영상 넣기]</b>를 누르면 고른 세트 맨 앞에 들어가요. 나중에는 슬라이드의 ⌄ → [주소·재생 구간 고치기]로 바꿔요.</li>
+      </ol>
+      <div class="tip warn"><b>꼭 알아 두세요</b>
+        <ul class="dots" style="margin:6px 0 0">
+          <li>유튜브는 <b>TV가 인터넷에 연결돼 있을 때만</b> 재생돼요. 사진·영상 파일처럼 TV에 저장해 두지 않아서, 인터넷이 끊기면 그 슬라이드는 건너뛰어요.</li>
+          <li>영상에 따라 <b>광고</b>가 나올 수 있어요. 광고 없이 꼭 보여 줘야 하는 영상은 파일(MP4)로 올리는 게 안전해요.</li>
+          <li>재생되지 않는 영상(지워짐·비공개·퍼가기 막힘)은 TV가 저절로 건너뛰고 다음 슬라이드로 넘어가요.</li>
+          <li>소리는 다른 영상처럼 [화면 꾸미기 → 영상 → 소리]나 슬라이드의 소리 설정을 따라요. TV를 켠 뒤 화면을 한 번 눌러야 소리가 나는 것도 같아요.</li>
+          <li>오래된 스마트TV 브라우저에서는 유튜브가 버벅이거나 재생되지 않을 수 있어요. 처음 넣을 때 TV에서 한 번 확인해 주세요.</li>
+        </ul></div>
+    </section>
+
     <section id="calendar">
-      <h2><span class="n">6</span>날짜별로 미리 확인</h2>
+      <h2><span class="n">7</span>날짜별로 미리 확인</h2>
       <p>기간·요일·시간을 여러 개 정해 두면 "다음 주 월요일 아침에는 뭐가 나오지?"가 헷갈려요. [슬라이드] 탭 위쪽의 <b>[날짜별로 미리 확인]</b>을 누르세요.</p>
       <figure style="max-width:620px"><img src="/guide/date-preview.jpg" alt="날짜별로 미리 확인 창: 날짜 고르기, 앞으로 14일의 날짜별 슬라이드 개수, 고른 날 나오는 슬라이드 목록" loading="lazy" width="760" height="660"></figure>
       <ul class="dots">
@@ -226,7 +249,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
     </section>
 
     <section id="look">
-      <h2><span class="n">7</span>화면 꾸미기</h2>
+      <h2><span class="n">8</span>화면 꾸미기</h2>
       <figure><img src="/guide/look.jpg" alt="화면 꾸미기 탭: 슬라이드 넘김 시간, 넘어가는 효과 버튼, 시계 설정" loading="lazy" width="1200" height="750"></figure>
       <table>
         <tr><th>항목</th><th>할 수 있는 것</th></tr>
@@ -243,7 +266,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
     </section>
 
     <section id="tv">
-      <h2><span class="n">8</span>TV에 띄우기</h2>
+      <h2><span class="n">9</span>TV에 띄우기</h2>
       <figure><img src="/guide/tv.jpg" alt="TV 연결 탭: 큰 글씨의 화면 코드, TV 주소, QR 코드, 연결 방법" loading="lazy" width="1200" height="750"><figcaption>[TV 연결] 탭에 화면 코드와 TV 주소, QR 코드가 있어요.</figcaption></figure>
       <ol class="steps">
         <li>TV의 웹 브라우저를 열어요. (구글 TV는 아래 상자를 보세요.)</li>
@@ -266,7 +289,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
     </section>
 
     <section id="pertv">
-      <h2><span class="n">9</span>TV마다 다르게 보여 주기</h2>
+      <h2><span class="n">10</span>TV마다 다르게 보여 주기</h2>
       <p>같은 화면 코드를 쓰는 TV가 여러 대일 때, TV마다 보여 줄 세트와 한 줄 문구를 따로 고를 수 있어요.</p>
       <figure><img src="/guide/tv-devices.jpg" alt="연결된 TV 목록: TV마다 이름 칸, 보여 줄 세트와 보여 줄 문구를 고르는 체크박스" loading="lazy" width="1200" height="750"></figure>
       <ol class="steps">
@@ -284,7 +307,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
     </section>
 
     <section id="manage">
-      <h2><span class="n">10</span>화면 추가·백업·저장 공간</h2>
+      <h2><span class="n">11</span>화면 추가·백업·저장 공간</h2>
       <figure><img src="/guide/manage.jpg" alt="관리 탭: 화면 목록, 저장 공간 막대, 날짜별 백업" loading="lazy" width="1200" height="750"></figure>
       <ul class="dots">
         <li><b>화면 추가·복사</b>: 위쪽 ‘지금 고치는 화면’ 목록의 <b>＋ 새 화면 추가</b>, 또는 [관리]에서 복사해요. 새 화면은 새 코드를 받아요.</li>
@@ -292,12 +315,12 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
         <li><b>기간이 끝난 슬라이드</b>: [슬라이드] 탭 위쪽에 "기간이 끝난 슬라이드가 3개 있어요"처럼 안내가 나와요. <b>[골라서 보기]</b>로 확인하거나 <b>[한꺼번에 지우기]</b>로 지워요. 지운 뒤 10초 안에는 되돌릴 수 있어요.</li>
         <li><b>저장 공간</b>: 1GB까지 쓸 수 있어요. 지운 슬라이드의 파일은 <b>[정리하기]</b>로 비워요.</li>
         <li><b>디자인</b>: 관리 화면의 모양(테마)과 블록 색을 바꿀 수 있어요. 이 PC에서만 바뀌고 TV 화면에는 영향이 없어요.</li>
-        <li><b>버전</b>: 제목 옆에 <code>v1.8.6</code>처럼 보여요. 새 버전이 나오면 위쪽에 알림이 떠요.</li>
+        <li><b>버전</b>: 제목 옆에 <code>v1.9.0</code>처럼 보여요. 새 버전이 나오면 위쪽에 알림이 떠요.</li>
       </ul>
     </section>
 
     <section id="faq">
-      <h2><span class="n">11</span>자주 묻는 질문</h2>
+      <h2><span class="n">12</span>자주 묻는 질문</h2>
       <details><summary>바꿨는데 TV에 안 나와요.</summary>
         <p>TV는 30초마다 새 내용을 확인하지만, 저장된 내용이 퍼지는 데 1분쯤 걸려요. 2분 기다려 보세요. 그래도 안 되면 ① 그 슬라이드의 세트가 켜져 있는지 ② 기간·요일·시간이 오늘에 맞는지 ③ [TV 연결]에서 그 TV만 따로 고른 세트가 있는지 확인해 주세요. 슬라이드 목록의 상태 표시(재생 중/세트 꺼짐/오늘은 쉼)가 이유를 알려 줘요. <b>[날짜별로 미리 확인]</b>을 열면 오늘 TV에 무엇이 나와야 하는지 한 번에 볼 수 있어요.</p></details>
       <details><summary>영상 소리가 안 나요.</summary>
@@ -315,7 +338,7 @@ footer.foot .sep::before { content: ""; display: inline-block; width: 1px; heigh
     </section>
 
     <section id="limit">
-      <h2><span class="n">12</span>무료로 쓸 수 있는 양</h2>
+      <h2><span class="n">13</span>무료로 쓸 수 있는 양</h2>
       <p>이 앱은 Cloudflare 무료 플랜으로 돌아가요. TV 3~5대 정도의 학교라면 넉넉해요.</p>
       <table>
         <tr><th>항목</th><th>한도</th><th>이 앱에서 쓰는 정도</th></tr>

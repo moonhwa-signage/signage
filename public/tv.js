@@ -56,7 +56,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   }
   addEventListener("resize", fit);
   fit();
-  const netUrl = (key) => /^(\/|blob:|data:)/.test(key) ? key : "/media/" + key;
+  const netUrl = (key) => /^(\/|blob:|data:|https?:)/.test(key) ? key : "/media/" + key;
   function mediaUrl(key) {
     return __async(this, null, function* () {
       if (!key) return "";
@@ -154,6 +154,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     const now = /* @__PURE__ */ new Date();
     return S.orderedSlides(channel).filter((s) => S.hasMedia(s) && S.isPlayable(s, now, channel));
   }
+  let lastTried = null;
   function pickNext() {
     const list = playable();
     if (!list.length) return null;
@@ -166,9 +167,10 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       const id = shuffleQueue.shift();
       return list.find((s) => s.id === id);
     }
-    if (!current) return list[0];
+    const ref = lastTried || current && current.slide.id;
+    if (!ref) return list[0];
     const all = S.orderedSlides(channel);
-    const pos = all.findIndex((s) => s.id === current.slide.id);
+    const pos = all.findIndex((s) => s.id === ref);
     for (let i = 1; i <= all.length; i++) {
       const s = all[(Math.max(pos, -1) + i + all.length) % all.length];
       if (list.includes(s)) return s;
@@ -202,6 +204,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
         retryTimer = setTimeout(next, 15e3);
         return;
       }
+      lastTried = s.id;
       if (current && current.slide.id === s.id) {
         if (current.video) {
           current.video.currentTime = 0;
@@ -216,6 +219,13 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   }
   const layers = [$("#layerA"), $("#layerB")];
   function freeLayer(layer) {
+    if (layer._yt) {
+      try {
+        layer._yt.destroy();
+      } catch (e) {
+      }
+      layer._yt = null;
+    }
     layer.querySelectorAll("video").forEach((v) => {
       v.pause();
       v.removeAttribute("src");
@@ -233,10 +243,11 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       const layer = (current == null ? void 0 : current.layer) === layers[0] ? layers[1] : layers[0];
       const old = current;
       freeLayer(layer);
-      const url = s.type === "text" ? "" : yield mediaUrl(s.key);
+      const url = s.type === "text" || s.type === "youtube" ? "" : yield mediaUrl(s.key);
       const fitMode = s.fit || st.fit;
       let el, video = null;
-      if (s.type !== "text" && fitMode === "contain" && st.fitBg === "blur") {
+      let yt = null;
+      if (s.type !== "text" && s.type !== "youtube" && fitMode === "contain" && st.fitBg === "blur") {
         const bgUrl = s.type === "video" ? s.thumbKey ? yield mediaUrl(s.thumbKey) : "" : url;
         if (bgUrl) {
           const bg = new Image();
@@ -246,7 +257,26 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
           layer.appendChild(bg);
         }
       }
-      if (s.type === "text") {
+      if (s.type === "youtube") {
+        if (navigator.onLine === false) {
+          advanceTimer = setTimeout(next, 1500);
+          return;
+        }
+        const box = document.createElement("div");
+        box.className = "media yt";
+        const holder = document.createElement("div");
+        box.appendChild(holder);
+        layer.appendChild(box);
+        el = box;
+        yt = yield makeYT(holder, layer, s);
+        if (!yt) {
+          console.warn("\uC720\uD29C\uBE0C \uC7AC\uC0DD \uC2E4\uD328", s.name);
+          freeLayer(layer);
+          advanceTimer = setTimeout(next, 1500);
+          return;
+        }
+        startYT(yt, s);
+      } else if (s.type === "text") {
         const box = document.createElement("div");
         box.className = "media";
         box.innerHTML = S.textSlideHtml(s);
@@ -311,6 +341,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
       current = { slide: s, layer, el, video };
       $("#empty").hidden = true;
       if (video) armVideo(video, s);
+      else if (yt) armYT(yt, s, layer);
       else advanceTimer = setTimeout(next, Math.max(2, s.seconds || st.interval) * 1e3);
     });
   }
@@ -327,6 +358,139 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
   function wantsSound(s) {
     var _a;
     return !PREVIEW && ((_a = s.sound) != null ? _a : st.video.sound) === true;
+  }
+  let ytApi = null;
+  function loadYT() {
+    if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+    if (ytApi) return ytApi;
+    ytApi = new Promise((res, rej) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        if (prev) prev();
+        res(window.YT);
+      };
+      const sc = document.createElement("script");
+      sc.src = "https://www.youtube.com/iframe_api";
+      sc.async = true;
+      sc.onerror = () => {
+        ytApi = null;
+        rej(new Error("\uC720\uD29C\uBE0C\uC5D0 \uC5F0\uACB0\uD558\uC9C0 \uBABB\uD568"));
+      };
+      document.head.appendChild(sc);
+      setTimeout(() => {
+        if (!(window.YT && window.YT.Player)) {
+          ytApi = null;
+          rej(new Error("\uC720\uD29C\uBE0C \uC5F0\uACB0 \uC2DC\uAC04 \uCD08\uACFC"));
+        }
+      }, 15e3);
+    });
+    return ytApi;
+  }
+  function makeYT(holder, layer, s) {
+    return __async(this, null, function* () {
+      let YT;
+      try {
+        YT = yield loadYT();
+      } catch (e) {
+        console.warn(e.message);
+        return null;
+      }
+      return new Promise((resolve) => {
+        let done = false;
+        const fin = (v) => {
+          if (!done) {
+            done = true;
+            resolve(v);
+          }
+        };
+        const y = s.yt || {};
+        const pv = { autoplay: 1, mute: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 };
+        if (y.start) pv.start = y.start;
+        if (y.end) pv.end = y.end;
+        let player;
+        try {
+          player = new YT.Player(holder, {
+            host: "https://www.youtube-nocookie.com",
+            videoId: y.id,
+            width: "100%",
+            height: "100%",
+            playerVars: pv,
+            events: {
+              onReady: () => fin(player),
+              onError: (e) => {
+                console.warn("\uC720\uD29C\uBE0C \uC624\uB958", e.data);
+                if (!done) fin(null);
+                else if (current && current.layer === layer) {
+                  clearTimers();
+                  advanceTimer = setTimeout(next, 1e3);
+                }
+              },
+              onStateChange: (e) => {
+                if (e.data === 0 && current && current.layer === layer) next();
+              }
+              // 0 = 끝남
+            }
+          });
+        } catch (e) {
+          fin(null);
+          return;
+        }
+        layer._yt = player;
+        setTimeout(() => fin(null), 15e3);
+      });
+    });
+  }
+  function startYT(p, s) {
+    var _a;
+    try {
+      if (wantsSound(s) && audioUnlocked) {
+        p.unMute();
+        p.setVolume(Math.max(0, Math.min(100, (_a = st.video.volume) != null ? _a : 70)));
+      } else if (wantsSound(s)) hint("\uC18C\uB9AC\uB97C \uCF1C\uB824\uBA74 \uD654\uBA74\uC744 \uD55C \uBC88 \uB20C\uB7EC \uC8FC\uC138\uC694", 1e4);
+      p.playVideo();
+    } catch (e) {
+    }
+  }
+  function armYT(p, s, layer) {
+    clearTimeout(safetyTimer);
+    if (s.seconds) {
+      advanceTimer = setTimeout(next, Math.max(5, s.seconds) * 1e3);
+      return;
+    }
+    let d = 0;
+    try {
+      d = p.getDuration() || 0;
+    } catch (e) {
+    }
+    const y = s.yt || {};
+    const len = d ? (y.end || d) - (y.start || 0) : 0;
+    safetyTimer = setTimeout(next, ((len > 0 ? len : 900) + 20) * 1e3);
+    setTimeout(() => {
+      if (!current || current.layer !== layer) return;
+      let stt = -1;
+      try {
+        stt = p.getPlayerState();
+      } catch (e) {
+      }
+      if (stt === 1 || stt === 3 || stt === 0) return;
+      try {
+        p.mute();
+        p.playVideo();
+      } catch (e) {
+      }
+      setTimeout(() => {
+        if (!current || current.layer !== layer) return;
+        let s2 = -1;
+        try {
+          s2 = p.getPlayerState();
+        } catch (e) {
+        }
+        if (s2 !== 1 && s2 !== 3 && s2 !== 0) {
+          clearTimers();
+          next();
+        }
+      }, 6e3);
+    }, 5e3);
   }
   function setSound(video, s) {
     var _a;
@@ -704,12 +868,20 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     }, ms);
   }
   function unlock() {
+    var _a, _b;
     if (PREVIEW) return;
     audioUnlocked = true;
     if ((current == null ? void 0 : current.video) && current.video.dataset.wantSound) {
       current.video.muted = false;
       current.video.play().catch(() => {
       });
+    }
+    if (((_a = current == null ? void 0 : current.layer) == null ? void 0 : _a._yt) && current.slide && wantsSound(current.slide)) {
+      try {
+        current.layer._yt.unMute();
+        current.layer._yt.setVolume(Math.max(0, Math.min(100, (_b = st.video.volume) != null ? _b : 70)));
+      } catch (e) {
+      }
     }
     if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {
     });
