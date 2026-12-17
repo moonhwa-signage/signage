@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.8.3';
+  const APP_VERSION = '1.8.4';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -172,14 +172,19 @@
   ];
   const escT = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // 1920×1080 크기의 글자 슬라이드 HTML (TV·관리 화면 함께 씀)
+  // 글자 크기(%) → 기본 크기(em)에 곱함. 100이면 기본
+  function sizeStyle(pct, base) {
+    const k = Number(pct);
+    return k && k !== 100 ? ' style="font-size:' + (base * Math.max(40, Math.min(200, k)) / 100).toFixed(2) + 'em"' : '';
+  }
   function textSlideHtml(s) {
     const t = (s && s.text) || {};
     const theme = t.theme || 'navy', align = t.align === 'left' ? 'left' : 'center';
     const body = escT(t.body).replace(/\r?\n/g, '<br>');
     return '<div class="ts ts-' + theme + ' ts-' + align + '"><div class="ts-box">' +
       (t.tag ? '<span class="ts-tag">' + escT(t.tag) + '</span>' : '') +
-      '<div class="ts-title">' + (escT(t.title).replace(/\r?\n/g, '<br>') || '&nbsp;') + '</div>' +
-      (t.body ? '<div class="ts-body">' + body + '</div>' : '') + '</div></div>';
+      '<div class="ts-title"' + sizeStyle(t.titleSize, 7.5) + '>' + (escT(t.title).replace(/\r?\n/g, '<br>') || '&nbsp;') + '</div>' +
+      (t.body ? '<div class="ts-body"' + sizeStyle(t.bodySize, 3.6) + '>' + body + '</div>' : '') + '</div></div>';
   }
   // 글이 길면 화면에 들어갈 때까지 글자를 줄임 (el: .ts 요소)
   function fitText(el) {

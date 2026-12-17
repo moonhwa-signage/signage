@@ -568,3 +568,8 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
   .set-head { flex-wrap: wrap; }
   .set-head .sched-chip { order: 9; flex: 1 1 100%; justify-content: center; margin-top: 2px; }
 }
+
+/* 글자 공지: 글자 크기 슬라이더 */
+.ts-size input[type=range] { flex: 1; min-width: 120px; height: 28px; accent-color: var(--navy); cursor: pointer; }
+.ts-size output { width: 46px; text-align: right; font-variant-numeric: tabular-nums; color: var(--navy); font-weight: 700; }
+.ts-size .btn { padding: 0 10px; min-height: 30px; }

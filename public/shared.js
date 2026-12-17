@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.8.3";
+  const APP_VERSION = "1.8.4";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -190,11 +190,15 @@ var __spreadValues = (a, b) => {
     ["red", "\uBE68\uAC15(\uAE34\uAE09)"]
   ];
   const escT = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  function sizeStyle(pct, base) {
+    const k = Number(pct);
+    return k && k !== 100 ? ' style="font-size:' + (base * Math.max(40, Math.min(200, k)) / 100).toFixed(2) + 'em"' : "";
+  }
   function textSlideHtml(s) {
     const t = s && s.text || {};
     const theme = t.theme || "navy", align = t.align === "left" ? "left" : "center";
     const body = escT(t.body).replace(/\r?\n/g, "<br>");
-    return '<div class="ts ts-' + theme + " ts-" + align + '"><div class="ts-box">' + (t.tag ? '<span class="ts-tag">' + escT(t.tag) + "</span>" : "") + '<div class="ts-title">' + (escT(t.title).replace(/\r?\n/g, "<br>") || "&nbsp;") + "</div>" + (t.body ? '<div class="ts-body">' + body + "</div>" : "") + "</div></div>";
+    return '<div class="ts ts-' + theme + " ts-" + align + '"><div class="ts-box">' + (t.tag ? '<span class="ts-tag">' + escT(t.tag) + "</span>" : "") + '<div class="ts-title"' + sizeStyle(t.titleSize, 7.5) + ">" + (escT(t.title).replace(/\r?\n/g, "<br>") || "&nbsp;") + "</div>" + (t.body ? '<div class="ts-body"' + sizeStyle(t.bodySize, 3.6) + ">" + body + "</div>" : "") + "</div></div>";
   }
   function fitText(el) {
     if (!el) return;

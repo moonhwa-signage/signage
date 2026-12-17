@@ -1326,6 +1326,8 @@
           <div class="ts-lines" data-lines="title" data-max="3"><span class="ts-lbl">제목 <small>(칸 하나가 TV에서 한 줄이에요)</small></span><div class="ts-rows"></div><button type="button" class="btn small ghost ts-add">${ic('plus')} 제목 줄 추가</button></div>
           <div class="ts-lines" data-lines="body" data-max="8"><span class="ts-lbl">내용 <small>(비워도 돼요 · 줄 칸에서 Enter를 누르면 다음 줄이 생겨요)</small></span><div class="ts-rows"></div><button type="button" class="btn small ghost ts-add">${ic('plus')} 내용 줄 추가</button></div>
           <div class="ts-opt"><span>색</span><div class="ts-swatches">${S.TEXT_THEMES.map(([k, n]) => `<button type="button" class="ts-sw ts-${k}" data-theme="${k}" title="${n}" aria-label="${n}" aria-pressed="${t.theme === k}">가</button>`).join('')}</div></div>
+          <div class="ts-opt ts-size"><span>제목 크기</span><input type="range" min="50" max="160" step="5" data-size="titleSize" aria-label="제목 글자 크기"><output></output><button type="button" class="btn small ghost" data-sreset="titleSize" title="기본 크기로">기본</button></div>
+          <div class="ts-opt ts-size"><span>내용 크기</span><input type="range" min="50" max="180" step="5" data-size="bodySize" aria-label="내용 글자 크기"><output></output><button type="button" class="btn small ghost" data-sreset="bodySize" title="기본 크기로">기본</button></div>
           <div class="ts-opt"><span>정렬</span><div class="seg" data-align>${[['center', '가운데'], ['left', '왼쪽']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${t.align === k}">${n}</button>`).join('')}</div></div>
           ${slide ? '' : `<div class="ts-opt"><span>넣을 세트</span><select class="inp" data-set>${ch.sets.map((x) => `<option value="${x.id}" ${x.id === setId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
           <div class="ts-opt"><span>보여 줄 기간</span><div class="seg" data-when>${[['always', '계속'], ['today', '오늘만'], ['week', '이번 주까지']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === when}">${n}</button>`).join('')}</div></div>`}
@@ -1371,6 +1373,14 @@
     const pick = (sel, fn) => $$(sel, d).forEach((b) => (b.onclick = () => { fn(b); $$(sel, d).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }));
     pick('[data-theme]', (b) => (t.theme = b.dataset.theme));
     pick('[data-align] button', (b) => (t.align = b.dataset.v));
+    // 글자 크기 슬라이더 (100% = 기본). 글이 화면보다 크면 TV에서 저절로 줄어듦
+    $$('[data-size]', d).forEach((r) => {
+      const k = r.dataset.size, out = r.nextElementSibling;
+      const sync = () => { out.textContent = r.value + '%'; r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min)) * 100 + '%'); };
+      r.value = t[k] || 100; sync();
+      r.oninput = () => { t[k] = Number(r.value); sync(); draw(); };
+      d.querySelector(`[data-sreset="${k}"]`).onclick = () => { r.value = 100; t[k] = 100; sync(); draw(); };
+    });
     pick('[data-when] button', (b) => (when = b.dataset.v));
     const sel = d.querySelector('[data-set]'); if (sel) sel.onchange = () => (setId = sel.value);
     const close = () => { d.close(); d.remove(); };
