@@ -1589,7 +1589,7 @@
       const row = (v, at) => {
         const r = document.createElement('div');
         r.className = 'ts-row';
-        r.innerHTML = `<span class="ts-no"></span><input class="inp" maxlength="${key === 'title' ? 40 : 80}"><button type="button" class="icon-btn" title="이 줄 지우기" aria-label="이 줄 지우기">${ic('x')}</button>`;
+        r.innerHTML = `<span class="ts-grip" title="끌어서 줄 순서 바꾸기 (Alt+↑↓)" aria-hidden="true">${ic('grip')}</span><span class="ts-no"></span><input class="inp" maxlength="${key === 'title' ? 40 : 80}"><button type="button" class="icon-btn" title="이 줄 지우기" aria-label="이 줄 지우기">${ic('x')}</button>`;
         const inp = r.querySelector('input');
         inp.value = v || '';
         inp.oninput = sync;
@@ -1597,6 +1597,12 @@
           if (e.isComposing || e.keyCode === 229) return; // 한글 입력 중인 Enter는 건너뜀
           if (e.key === 'Enter') { e.preventDefault(); if (rows.children.length < max) { const n = row('', r.nextSibling); renum(); sync(); n.querySelector('input').focus(); } }
           if (e.key === 'Backspace' && !inp.value && rows.children.length > 1) { e.preventDefault(); const prevR = r.previousElementSibling || r.nextElementSibling; r.remove(); renum(); sync(); const pi = prevR.querySelector('input'); pi.focus(); pi.setSelectionRange(pi.value.length, pi.value.length); }
+          if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { // Alt+↑↓: 이 줄을 위·아래로 옮기기
+            e.preventDefault();
+            const to = e.key === 'ArrowUp' ? r.previousElementSibling : r.nextElementSibling;
+            if (to) { e.key === 'ArrowUp' ? rows.insertBefore(r, to) : rows.insertBefore(to, r); renum(); sync(); inp.focus(); }
+            return;
+          }
           if (e.key === 'ArrowDown' && r.nextElementSibling) r.nextElementSibling.querySelector('input').focus();
           if (e.key === 'ArrowUp' && r.previousElementSibling) r.previousElementSibling.querySelector('input').focus();
         };
@@ -1610,6 +1616,31 @@
       renum();
       add.hidden = rows.children.length >= max;
       add.onclick = () => { const n = row(''); renum(); sync(); n.querySelector('input').focus(); };
+      // 손잡이(⋮⋮)를 잡고 끌어서 줄 순서 바꾸기 (마우스·손가락 모두)
+      rows.addEventListener('pointerdown', (e) => {
+        const g = e.target.closest('.ts-grip');
+        if (!g || rows.children.length < 2) return;
+        e.preventDefault();
+        const r = g.closest('.ts-row');
+        r.classList.add('dragging');
+        rows.classList.add('sorting');
+        // 줄을 옮기면 손잡이가 문서 안에서 자리를 바꾸므로, 움직임은 창 전체에서 받음
+        const move = (ev) => {
+          let before = null;
+          for (const o of rows.children) {
+            if (o === r) continue;
+            const b = o.getBoundingClientRect();
+            if (ev.clientY < b.top + b.height / 2) { before = o; break; }
+          }
+          if (before !== r.nextElementSibling && before !== r) { rows.insertBefore(r, before); renum(); sync(); } // 끄는 동안 왼쪽 미리보기도 바로 바뀜
+        };
+        const up = () => {
+          r.classList.remove('dragging'); rows.classList.remove('sorting');
+          removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+          renum(); sync();
+        };
+        addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+      });
     });
     const pick = (sel, fn) => $$(sel, d).forEach((b) => (b.onclick = () => { fn(b); $$(sel, d).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }));
     pick('[data-theme]', (b) => (t.theme = b.dataset.theme));

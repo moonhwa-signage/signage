@@ -625,3 +625,12 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .ms .ms-in { width: 64px; text-align: center; padding-left: 4px; padding-right: 4px; }
 .ms > span { color: var(--ink-2); font-size: 14px; margin-right: 4px; }
 .ms .ms-in::-webkit-inner-spin-button { opacity: 1; }
+/* 글자 공지: 줄 끌어서 순서 바꾸기 */
+.ts-row { grid-template-columns: 22px 18px minmax(0, 1fr) 34px; }
+.ts-grip { display: flex; align-items: center; justify-content: center; height: 40px; color: var(--ink-3); cursor: grab; touch-action: none; border-radius: 6px; }
+.ts-grip:hover { background: var(--blue-soft, #eaf4fd); color: var(--navy); }
+.ts-grip svg { width: 16px; height: 16px; }
+.ts-rows.sorting, .ts-rows.sorting * { cursor: grabbing !important; user-select: none; }
+.ts-row.dragging { background: #fff; border-radius: 8px; box-shadow: 0 6px 18px rgba(16, 32, 56, .18); position: relative; z-index: 2; }
+.ts-row.dragging .ts-grip { background: var(--navy); color: #fff; }
+.ts-rows .ts-row:only-child .ts-grip { visibility: hidden; }
