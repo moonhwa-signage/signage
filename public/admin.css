@@ -620,3 +620,8 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .login-foot [data-ver] { font-weight: 600; }
 .s-detail .time-in { width: 84px; text-align: center; }
 .yt-link { color: var(--navy); font-weight: 600; word-break: break-all; }
+/* 분·초 칸 */
+.ms { display: inline-flex; align-items: center; gap: 4px; }
+.ms .ms-in { width: 64px; text-align: center; padding-left: 4px; padding-right: 4px; }
+.ms > span { color: var(--ink-2); font-size: 14px; margin-right: 4px; }
+.ms .ms-in::-webkit-inner-spin-button { opacity: 1; }

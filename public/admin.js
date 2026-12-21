@@ -1046,7 +1046,7 @@
       meta.push((s.sound ?? st.video.sound) ? '소리 켬' : '소리 끔');
     } else if (s.type === 'youtube') {
       const y = s.yt || {};
-      meta.push(`유튜브${y.start ? ` · ${S.secText(y.start)}부터` : ''}${y.end ? ` · ${S.secText(y.end)}까지` : ''} · ${s.seconds ? `${s.seconds}초만` : '끝까지'}`);
+      meta.push(`유튜브${y.start ? ` · ${fmtMS(y.start)}부터` : ''}${y.end ? ` · ${fmtMS(y.end)}까지` : ''} · ${s.seconds ? `${fmtMS(s.seconds)}만` : '끝까지'}`);
       meta.push((s.sound ?? st.video.sound) ? '소리 켬' : '소리 끔');
     } else meta.push(`${s.type === 'text' ? '글자 공지' : '사진'} · ${s.seconds || st.interval}초`);
     if (off169) meta.push(`<span class="warn" title="${s.w}×${s.h}">16:9 아님 · ${fitMode === 'cover' ? '꽉 채우기(가장자리 잘림)' : '전체 보이기(여백)'}</span>`);
@@ -1076,6 +1076,23 @@
     </div>`;
   }
 
+  // 초 → '2분 30초' / '45초' / '5분'
+  const fmtMS = (n) => { n = Math.round(n || 0); const m = Math.floor(n / 60), x = n % 60; return m ? `${m}분${x ? ` ${x}초` : ''}` : `${x}초`; };
+  // 분·초 두 칸 입력. sec가 없으면(null) 두 칸 모두 비움
+  function msHtml(attr, sec, label, ph = ['0', '0']) {
+    const has = sec != null && sec !== '' && !(sec === 0 && ph[0] !== '0');
+    const m = has ? Math.floor(sec / 60) : '', x = has ? sec % 60 : '';
+    return `<span class="ms" ${attr}><input class="inp ms-in" type="number" min="0" max="600" inputmode="numeric" value="${m}" placeholder="${ph[0]}" aria-label="${label} 분"><span>분</span><input class="inp ms-in" type="number" min="0" max="59" inputmode="numeric" value="${x}" placeholder="${ph[1]}" aria-label="${label} 초"><span>초</span></span>`;
+  }
+  // 분·초 칸 → 초. 두 칸 다 비었으면 null, 숫자가 아니면 NaN
+  function msVal(box) {
+    const [a, b] = $$('input', box).map((i) => i.value.trim());
+    if (!a && !b) return null;
+    const m = a ? Number(a) : 0, x = b ? Number(b) : 0;
+    if (!isFinite(m) || !isFinite(x) || m < 0 || x < 0) return NaN;
+    return Math.round(m * 60 + x);
+  }
+
   function segSlide(field, cur, opts) {
     return `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-sseg="${field}" data-v='${esc(JSON.stringify(v))}' aria-pressed="${JSON.stringify(cur) === JSON.stringify(v)}">${esc(l)}</button>`).join('')}</div>`;
   }
@@ -1092,11 +1109,11 @@
       ${s.type === 'youtube'
         ? `<div class="field"><span class="lbl">재생 길이</span><div class="row">
              <div class="seg" role="group"><button type="button" data-ytlen="end" aria-pressed="${!s.seconds}">영상 끝까지</button><button type="button" data-ytlen="sec" aria-pressed="${!!s.seconds}">정한 시간만</button></div>
-             ${s.seconds ? `<input id="yts-${s.id}" class="inp num" type="number" min="5" max="3600" value="${s.seconds}" data-ytf="seconds" aria-label="재생할 시간(초)"> 초 <span class="muted small-text">(${S.secText(s.seconds)})</span>` : ''}</div></div>
+             ${s.seconds ? msHtml(`data-ytms="seconds" id="yts-${s.id}"`, s.seconds, '재생할 시간') : ''}</div></div>
            <div class="field"><span class="lbl">재생 구간</span><div class="row">
-             <input class="inp time-in" data-ytf="start" value="${(s.yt || {}).start ? S.secText(s.yt.start) : ''}" placeholder="0:00" inputmode="numeric" aria-label="시작 위치"> 부터
-             <input class="inp time-in" data-ytf="end" value="${(s.yt || {}).end ? S.secText(s.yt.end) : ''}" placeholder="끝까지" inputmode="numeric" aria-label="끝 위치"> 까지
-             <span class="muted small-text">1:30처럼 ‘분:초’, 비우면 처음부터·끝까지</span></div></div>
+             ${msHtml('data-ytms="start"', (s.yt || {}).start || null, '시작 위치')}<span>부터</span>
+             ${msHtml('data-ytms="end"', (s.yt || {}).end || null, '끝 위치', ['끝', '-'])}<span>까지</span>
+             <span class="muted small-text">비우면 처음부터·끝까지</span></div></div>
            <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>
            <div class="field"><span class="lbl">영상 주소</span><div class="row"><a class="yt-link" href="https://youtu.be/${esc((s.yt || {}).id || '')}" target="_blank" rel="noopener">youtu.be/${esc((s.yt || {}).id || '')}</a><button class="btn small" data-act="edityt">${ic('ytplay')} 주소 바꾸기</button></div></div>`
         : s.type === 'video'
@@ -1148,6 +1165,33 @@
     return true;
   }
   const schedOf = (x) => (x.schedule = x.schedule || {});
+
+  // 유튜브 분·초 칸: 칸 묶음을 벗어날 때 반영. 화면 전체를 다시 그리지 않아 커서가 튀지 않음
+  function applyYtms(box) {
+    const { ch, i, s, row } = findSlide(box);
+    if (!s) return;
+    const k = box.dataset.ytms, y = (s.yt = s.yt || {});
+    const v0 = msVal(box);
+    const put = (sec) => { const [a, b] = $$('input', box); if (sec == null) { a.value = ''; b.value = ''; } else { a.value = Math.floor(sec / 60); b.value = sec % 60; } };
+    if (isNaN(v0)) { toast('분과 초 칸에는 숫자만 넣어 주세요.'); put(k === 'seconds' ? s.seconds : y[k] || null); return; }
+    if (k === 'seconds') {
+      const v = Math.max(5, Math.min(3600, v0 || 60));
+      if (v0 != null && v0 < 5) toast('5초보다 짧게는 정할 수 없어서 5초로 했어요.');
+      if (v === s.seconds) { put(v); return; }
+      s.seconds = v; put(v);
+    } else {
+      const v = v0 || 0;
+      const nx = Object.assign({}, y, { [k]: v });
+      if (nx.end && nx.end <= (nx.start || 0)) { toast('끝 위치가 시작 위치보다 뒤여야 해요.'); put(y[k] || null); return; }
+      if (v === (y[k] || 0)) { put(v || null); return; }
+      y[k] = v; put(v || null);
+    }
+    changed();
+    const tmp = document.createElement('div'); // 줄 요약만 새로
+    tmp.innerHTML = slideHtml(s, i, S.settingsOf(ch), ch, ch.slides.length);
+    const nm = tmp.querySelector('.s-meta'), om = row.querySelector('.s-meta');
+    if (nm && om) om.innerHTML = nm.innerHTML;
+  }
 
   function findSlide(el) {
     const row = el.closest('.slide');
@@ -1424,8 +1468,9 @@
         <div class="ts-fields">
           <label>유튜브 주소<input class="inp" id="ytUrl" placeholder="예: https://youtu.be/xxxxxxxxxxx" autocomplete="off" spellcheck="false"></label>
           <label>슬라이드 이름<input class="inp" id="ytName" maxlength="60" placeholder="주소를 넣으면 영상 제목이 저절로 들어가요"></label>
-          <div class="ts-opt"><span>시작 위치</span><input class="inp time-in" id="ytStart" placeholder="0:00" inputmode="numeric"><span class="muted small-text">끝 위치</span><input class="inp time-in" id="ytEnd" placeholder="끝까지" inputmode="numeric"></div>
-          <div class="ts-opt"><span>재생 길이</span><div class="seg" data-len>${[['end', '영상 끝까지'], ['sec', '정한 시간만']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === lenMode}">${n}</button>`).join('')}</div><span id="ytSecBox" ${lenMode === 'sec' ? '' : 'hidden'}><input class="inp num" id="ytSec" type="number" min="5" max="3600" value="${slide && slide.seconds ? slide.seconds : 60}"> 초</span></div>
+          <div class="ts-opt"><span>시작 위치</span>${msHtml('id="ytStart"', y0.start || null, '시작 위치')}<span class="muted small-text">부터</span></div>
+          <div class="ts-opt"><span>끝 위치</span>${msHtml('id="ytEnd"', y0.end || null, '끝 위치', ['끝', '-'])}<span class="muted small-text">까지 (비우면 끝까지)</span></div>
+          <div class="ts-opt"><span>재생 길이</span><div class="seg" data-len>${[['end', '영상 끝까지'], ['sec', '정한 시간만']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === lenMode}">${n}</button>`).join('')}</div><span id="ytSecBox" ${lenMode === 'sec' ? '' : 'hidden'}>${msHtml('id="ytSec"', slide && slide.seconds ? slide.seconds : 60, '재생할 시간')}</span></div>
           ${slide ? '' : `<div class="ts-opt"><span>넣을 세트</span><select class="inp" data-set>${ch.sets.map((x) => `<option value="${x.id}" ${x.id === setId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
           <div class="ts-opt"><span>보여 줄 기간</span><div class="seg" data-when>${[['always', '계속'], ['today', '오늘만'], ['week', '이번 주까지']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === when}">${n}</button>`).join('')}</div></div>`}
           <p class="note yt-note">${ic('warn')}<span>유튜브는 <b>TV가 인터넷에 연결돼 있을 때만</b> 재생돼요(끊기면 건너뜀). 영상에 따라 광고가 나오거나, 퍼가기를 막아 둔 영상은 재생되지 않아요. 소리는 [화면 꾸미기 → 영상 → 소리]를 따라요.</span></p>
@@ -1436,7 +1481,8 @@
     document.body.appendChild(d);
     const $d = (q) => d.querySelector(q);
     const urlIn = $d('#ytUrl'), nameIn = $d('#ytName'), startIn = $d('#ytStart'), endIn = $d('#ytEnd'), stEl = $d('#ytState'), prev = $d('#ytPrev');
-    if (slide) { urlIn.value = `https://youtu.be/${y0.id}`; nameIn.value = slide.name || ''; startIn.value = y0.start ? S.secText(y0.start) : ''; endIn.value = y0.end ? S.secText(y0.end) : ''; }
+    if (slide) { urlIn.value = `https://youtu.be/${y0.id}`; nameIn.value = slide.name || ''; }
+    const setMs = (box, sec) => { const [a, b] = $$('input', box); a.value = Math.floor(sec / 60); b.value = sec % 60; };
     let nameTouched = !!slide;
     nameIn.oninput = () => (nameTouched = true);
     const setState = (cls, html) => { stEl.className = 'yt-state ' + cls; stEl.innerHTML = html; };
@@ -1446,7 +1492,7 @@
       if (!r) { id = ''; info = null; prev.innerHTML = '<span>유튜브 주소가 아니에요</span>'; setState('bad', `${ic('warn')} 유튜브 주소를 찾지 못했어요. 유튜브의 [공유] 단추로 복사한 주소를 붙여 넣어 주세요.`); return; }
       const changedId = r.id !== id;
       id = r.id;
-      if (changedId && r.start && !startIn.value) startIn.value = S.secText(r.start);
+      if (changedId && r.start && msVal(startIn) == null) setMs(startIn, r.start);
       prev.innerHTML = `<img src="${S.ytThumb(id)}" alt=""><span class="yt-badge">YouTube</span>`;
       if (!changedId && info) return;
       info = null;
@@ -1476,10 +1522,10 @@
       const err = (m, el) => { $d('.ts-err').textContent = m; if (el) el.focus(); };
       if (!id) return err('유튜브 주소를 넣어 주세요.', urlIn);
       if (info && !info.ok && info.reason !== 'net' && !d.dataset.forced) { d.dataset.forced = '1'; return err('위에 적힌 문제 때문에 TV에서 재생되지 않을 수 있어요. 그래도 넣으려면 한 번 더 눌러 주세요.'); }
-      const start = S.parseSec(startIn.value), end = endIn.value.trim() ? S.parseSec(endIn.value) : 0;
-      if (isNaN(start) || isNaN(end)) return err('시작·끝 위치는 1:30처럼 ‘분:초’나 90처럼 ‘초’로 써 주세요.', isNaN(start) ? startIn : endIn);
-      if (end && end <= start) return err('끝 위치가 시작 위치보다 뒤여야 해요.', endIn);
-      const secs = lenMode === 'sec' ? Math.max(5, Math.min(3600, Number($d('#ytSec').value) || 60)) : null;
+      const start = msVal(startIn) || 0, end = msVal(endIn) || 0, sv = msVal($d('#ytSec'));
+      if (isNaN(start) || isNaN(end) || (lenMode === 'sec' && isNaN(sv))) return err('분과 초 칸에는 숫자만 넣어 주세요.', $d('.ms input'));
+      if (end && end <= start) return err('끝 위치가 시작 위치보다 뒤여야 해요.', endIn.querySelector('input'));
+      const secs = lenMode === 'sec' ? Math.max(5, Math.min(3600, sv || 60)) : null;
       const name = nameIn.value.trim() || (info && info.title) || '유튜브 영상';
       const yt = { id, start: start || 0, end: end || 0 };
       if (slide) {
@@ -1641,6 +1687,11 @@
       lastChecked = id;
       refreshSelection();
     }, true);
+    list.addEventListener('focusout', (e) => {
+      const box = e.target.closest && e.target.closest('[data-ytms]');
+      if (box && !box.contains(e.relatedTarget)) applyYtms(box);
+    });
+    list.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('[data-ytms]')) { e.preventDefault(); e.target.blur(); } });
     list.addEventListener('change', (e) => {
       if (e.target.matches('input[data-sel]')) return;
       const sp = e.target.closest('.set-sched');
@@ -1651,18 +1702,7 @@
       if (f === 'enabled') { s.enabled = e.target.checked; changed({ render: true }); }
       else if (f === 'name') { s.name = e.target.value.trim() || s.name; changed(); }
       else if (f === 'seconds') { const v = Math.round(Number(e.target.value)); s.seconds = v >= 2 ? Math.min(600, v) : null; changed({ render: true }); }
-      else if (e.target.dataset.ytf) { // 유튜브 재생 길이·구간
-        const k = e.target.dataset.ytf, y = (s.yt = s.yt || {});
-        if (k === 'seconds') { const v = Math.round(Number(e.target.value)); s.seconds = Math.max(5, Math.min(3600, v || 60)); }
-        else {
-          const v = e.target.value.trim() ? S.parseSec(e.target.value) : 0;
-          if (isNaN(v)) { toast('1:30처럼 ‘분:초’나 90처럼 ‘초’로 써 주세요.'); renderPanel(); return; }
-          const nx = Object.assign({}, y, { [k]: v });
-          if (nx.end && nx.end <= (nx.start || 0)) { toast('끝 위치가 시작 위치보다 뒤여야 해요.'); renderPanel(); return; }
-          y[k] = v;
-        }
-        changed({ render: true });
-      }
+      else if (e.target.closest('[data-ytms]')) return; // 분·초 칸은 두 칸을 다 쓰고 나갈 때 한꺼번에 반영 (아래 focusout)
       else if (scf) { editSched(schedOf(s), e); changed({ render: true }); }
     });
     list.addEventListener('keydown', (e) => { if (e.target.classList.contains('s-name') && e.key === 'Enter') e.target.blur(); });
@@ -1674,7 +1714,7 @@
       if (!s) return;
       const btn = e.target.closest('button, [data-act]');
       if (!btn) return;
-      if (btn.dataset.ytlen) { s.seconds = btn.dataset.ytlen === 'sec' ? s.seconds || 60 : null; changed({ render: true }); if (s.seconds) setTimeout(() => document.getElementById('yts-' + s.id)?.select(), 50); return; }
+      if (btn.dataset.ytlen) { s.seconds = btn.dataset.ytlen === 'sec' ? s.seconds || 60 : null; changed({ render: true }); if (s.seconds) setTimeout(() => document.querySelector(`#yts-${s.id} input`)?.select(), 50); return; }
       if (btn.dataset.sseg) {
         s[btn.dataset.sseg] = JSON.parse(btn.dataset.v);
         changed({ render: true });
