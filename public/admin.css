@@ -634,3 +634,7 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .ts-row.dragging { background: #fff; border-radius: 8px; box-shadow: 0 6px 18px rgba(16, 32, 56, .18); position: relative; z-index: 2; }
 .ts-row.dragging .ts-grip { background: var(--navy); color: #fff; }
 .ts-rows .ts-row:only-child .ts-grip { visibility: hidden; }
+/* 글자 공지·유튜브 줄의 [고치기] */
+.s-edit { gap: 4px; white-space: nowrap; }
+.s-edit svg { width: 15px; height: 15px; }
+@media (max-width: 760px) { .s-edit span { display: none; } .s-edit { padding: 0 8px; } }

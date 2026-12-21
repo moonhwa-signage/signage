@@ -29,6 +29,7 @@
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
     badge: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/>',
@@ -1067,6 +1068,7 @@
         </div>
         <span class="chip ${status.code}">${status.code === 'playing' ? ic('play') : status.code === 'off' ? '' : ic('clock')}${esc(status.label)}</span>
         <div class="s-acts">
+          ${s.type === 'text' || s.type === 'youtube' ? `<button class="btn small s-edit" data-act="${s.type === 'text' ? 'edittext' : 'edityt'}" title="${s.type === 'text' ? '글자·색·크기 고치기' : '주소·재생 구간 고치기'}">${ic('pencil')}<span>고치기</span></button>` : ''}
           <label class="switch" title="TV에 보이기"><input type="checkbox" data-sf="enabled" ${s.enabled !== false ? 'checked' : ''}><span class="tg"></span><span class="sr">TV에 보이기</span></label>
           <button class="icon-btn" data-act="detail" aria-expanded="${open}" title="재생 시간·기간 설정">${ic(open ? 'up' : 'down')}</button>
           <div class="menu-wrap"><button class="icon-btn" data-act="menu" title="더 보기" aria-haspopup="true">${ic('more')}</button></div>
@@ -1374,6 +1376,7 @@
     const d = document.createElement('dialog');
     d.className = 'lb-dialog';
     d.innerHTML = `<div class="lb-head"><b class="lb-name"></b><span class="lb-count muted"></span><span class="grow"></span>
+        <button class="btn small" data-lb="edit" title="이 슬라이드 고치기" hidden>${ic('pencil')} 고치기</button>
         <button class="btn small" data-lb="full" title="전체 화면으로 크게 보기">${ic('frame')} 전체 화면</button>
         <button class="icon-btn lb-x" data-lb="close" title="닫기 (Esc)" aria-label="닫기">${ic('x')}</button></div>
       <div class="lb-stage" tabindex="-1">
@@ -1408,6 +1411,7 @@
         box.innerHTML = `<img class="lb-hit-el" src="${esc(mediaSrc(s.key))}" alt="${esc(s.name)}">`;
       }
       d.querySelector('.lb-name').textContent = s.name || '이름 없는 슬라이드';
+      d.querySelector('[data-lb=edit]').hidden = !(s.type === 'text' || s.type === 'youtube');
       d.querySelector('.lb-count').textContent = list.length > 1 ? `${idx + 1} / ${list.length}` : '';
       $$('.lb-nav', d).forEach((b) => (b.hidden = list.length < 2));
       requestAnimationFrame(fit);
@@ -1432,6 +1436,7 @@
         const a = b.dataset.lb;
         if (a === 'close') close();
         if (a === 'full') goFull();
+        if (a === 'edit') { const s = list[idx]; close(); (s.type === 'text' ? textEditor : ytEditor)(s); }
         if (a === 'exit') exitFull();
         if (a === 'prev') move(-1);
         if (a === 'next') move(1);
@@ -1664,7 +1669,8 @@
       if (!t.title) { d.querySelector('.ts-err').textContent = '제목을 써 주세요. TV에 가장 크게 나오는 글이에요.'; d.querySelector('[data-lines=title] input').focus(); return; }
       const nm = t.title.replace(/\n/g, ' ');
       if (slide) {
-        if (!slide.name || slide.name === (slide.text || {}).title || slide.name === ((slide.text || {}).title || '').replace(/\n/g, ' ')) slide.name = nm;
+        const oldT = ((slide.text || {}).title || '').replace(/\n/g, ' ');
+        if (!slide.name || slide.name === (slide.text || {}).title || slide.name === oldT || slide.name === oldT + ' 복사본') slide.name = nm; // 이름을 따로 바꾸지 않았으면 제목을 따라감
         slide.text = t;
         close(); changed({ render: true }); previewSlide(slide.id);
         toast('고쳤어요. TV에는 1~2분 안에 반영돼요.');
@@ -1897,6 +1903,8 @@
     m.className = 'menu';
     m.innerHTML = `
       <button data-m="preview">${ic('eye')} 미리보기에서 보기</button>
+      ${s.type === 'text' ? `<button data-m="edit">${ic('pencil')} 글자·색·크기 고치기</button>` : s.type === 'youtube' ? `<button data-m="edit">${ic('pencil')} 주소·재생 구간 고치기</button>` : ''}
+      <button data-m="dupe">${ic('copy')} 복사본 만들기</button>
       <hr>
       <button data-m="top" ${gi === 0 ? 'disabled' : ''}>${ic('up')} 세트 맨 위로</button>
       <button data-m="up" ${gi === 0 ? 'disabled' : ''}>${ic('up')} 위로 한 칸</button>
@@ -1921,6 +1929,14 @@
       // 세트 안에서만 움직임: 같은 세트의 다른 슬라이드 앞이나 뒤로
       const reinsert = (target, before) => { const [x] = ch.slides.splice(i, 1); const at = ch.slides.indexOf(target); ch.slides.splice(before ? at : at + 1, 0, x); changed({ render: true }); };
       if (act === 'preview') previewSlide(s.id);
+      if (act === 'edit') (s.type === 'text' ? textEditor : ytEditor)(s);
+      if (act === 'dupe') { // 바로 아래에 똑같은 슬라이드 하나 더 (글자 공지를 조금 바꿔 새로 만들 때 편함)
+        const c = { ...clone(s), id: uid(), name: s.name + ' 복사본', addedAt: new Date().toISOString() };
+        ch.slides.splice(i + 1, 0, c);
+        changed({ render: true });
+        toast(`‘${s.name}’ 복사본을 바로 아래에 만들었어요.`);
+        if (s.type === 'text') setTimeout(() => textEditor(c), 300);
+      }
       if (act === 'top') reinsert(group[0], true);
       if (act === 'up') reinsert(group[gi - 1], true);
       if (act === 'down') reinsert(group[gi + 1], false);
