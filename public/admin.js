@@ -1090,8 +1090,15 @@
     const sc = s.schedule || {};
     return `<div class="s-detail fields">
       ${s.type === 'youtube'
-        ? `<div class="field"><span class="lbl">유튜브</span><div class="row"><span>${s.seconds ? `${s.seconds}초만 재생` : '영상 끝까지 재생'}</span><button class="btn small" data-act="edityt">${ic('ytplay')} 주소·재생 구간 고치기</button></div></div>
-           <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
+        ? `<div class="field"><span class="lbl">재생 길이</span><div class="row">
+             <div class="seg" role="group"><button type="button" data-ytlen="end" aria-pressed="${!s.seconds}">영상 끝까지</button><button type="button" data-ytlen="sec" aria-pressed="${!!s.seconds}">정한 시간만</button></div>
+             ${s.seconds ? `<input id="yts-${s.id}" class="inp num" type="number" min="5" max="3600" value="${s.seconds}" data-ytf="seconds" aria-label="재생할 시간(초)"> 초 <span class="muted small-text">(${S.secText(s.seconds)})</span>` : ''}</div></div>
+           <div class="field"><span class="lbl">재생 구간</span><div class="row">
+             <input class="inp time-in" data-ytf="start" value="${(s.yt || {}).start ? S.secText(s.yt.start) : ''}" placeholder="0:00" inputmode="numeric" aria-label="시작 위치"> 부터
+             <input class="inp time-in" data-ytf="end" value="${(s.yt || {}).end ? S.secText(s.yt.end) : ''}" placeholder="끝까지" inputmode="numeric" aria-label="끝 위치"> 까지
+             <span class="muted small-text">1:30처럼 ‘분:초’, 비우면 처음부터·끝까지</span></div></div>
+           <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>
+           <div class="field"><span class="lbl">영상 주소</span><div class="row"><a class="yt-link" href="https://youtu.be/${esc((s.yt || {}).id || '')}" target="_blank" rel="noopener">youtu.be/${esc((s.yt || {}).id || '')}</a><button class="btn small" data-act="edityt">${ic('ytplay')} 주소 바꾸기</button></div></div>`
         : s.type === 'video'
         ? `<div class="field"><span class="lbl">보여 주는 시간</span><span>영상 길이만큼 끝까지 (${fmtDur(s.dur)})</span></div>
            <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
@@ -1644,6 +1651,18 @@
       if (f === 'enabled') { s.enabled = e.target.checked; changed({ render: true }); }
       else if (f === 'name') { s.name = e.target.value.trim() || s.name; changed(); }
       else if (f === 'seconds') { const v = Math.round(Number(e.target.value)); s.seconds = v >= 2 ? Math.min(600, v) : null; changed({ render: true }); }
+      else if (e.target.dataset.ytf) { // 유튜브 재생 길이·구간
+        const k = e.target.dataset.ytf, y = (s.yt = s.yt || {});
+        if (k === 'seconds') { const v = Math.round(Number(e.target.value)); s.seconds = Math.max(5, Math.min(3600, v || 60)); }
+        else {
+          const v = e.target.value.trim() ? S.parseSec(e.target.value) : 0;
+          if (isNaN(v)) { toast('1:30처럼 ‘분:초’나 90처럼 ‘초’로 써 주세요.'); renderPanel(); return; }
+          const nx = Object.assign({}, y, { [k]: v });
+          if (nx.end && nx.end <= (nx.start || 0)) { toast('끝 위치가 시작 위치보다 뒤여야 해요.'); renderPanel(); return; }
+          y[k] = v;
+        }
+        changed({ render: true });
+      }
       else if (scf) { editSched(schedOf(s), e); changed({ render: true }); }
     });
     list.addEventListener('keydown', (e) => { if (e.target.classList.contains('s-name') && e.key === 'Enter') e.target.blur(); });
@@ -1655,6 +1674,7 @@
       if (!s) return;
       const btn = e.target.closest('button, [data-act]');
       if (!btn) return;
+      if (btn.dataset.ytlen) { s.seconds = btn.dataset.ytlen === 'sec' ? s.seconds || 60 : null; changed({ render: true }); if (s.seconds) setTimeout(() => document.getElementById('yts-' + s.id)?.select(), 50); return; }
       if (btn.dataset.sseg) {
         s[btn.dataset.sseg] = JSON.parse(btn.dataset.v);
         changed({ render: true });
