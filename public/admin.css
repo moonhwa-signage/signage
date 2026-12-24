@@ -655,3 +655,20 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .pin-line.ok > svg { width: 15px; height: 15px; }
 .pin-line .btn { min-height: 28px; }
 .small-sel { min-height: 30px; font-size: 13px; padding: 2px 8px; width: auto; max-width: 260px; }
+
+/* ---------- 끌어 옮길 때 '여기로 들어가요' 막대 ---------- */
+.drop-mark { position: fixed; z-index: 950; height: 0; pointer-events: none; display: flex; align-items: center; transform: translateY(-50%); }
+.drop-mark i { flex: 1; height: 5px; border-radius: 3px; background: var(--navy); box-shadow: 0 0 0 3px rgba(46, 143, 216, .25), 0 0 14px rgba(46, 143, 216, .55); animation: dropPulse 1s ease-in-out infinite; }
+.drop-mark span { flex: none; margin: 0 8px; padding: 4px 12px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(16, 32, 56, .25); }
+.drop-mark::before, .drop-mark::after { content: ""; position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--navy); border: 3px solid #fff; box-shadow: 0 0 0 1px var(--navy); }
+.drop-mark::before { left: -6px; } .drop-mark::after { right: -6px; }
+.drop-mark.muted i, .drop-mark.muted span, .drop-mark.muted::before, .drop-mark.muted::after { background: #9aa7b6; box-shadow: none; animation: none; }
+.drop-mark.muted::before, .drop-mark.muted::after { box-shadow: 0 0 0 1px #9aa7b6; }
+@keyframes dropPulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .drop-mark i { animation: none; } }
+/* 옛 얇은 선은 막대로 대신 */
+.slide.drop-before, .slide.drop-after, .set-drop-before, .set-drop-after { box-shadow: none; }
+/* 세트를 끄는 동안: 모든 세트를 제목 줄만 보이게 */
+#slideList.sets-sorting .set-sec > :not(.set-head) { display: none !important; }
+#slideList.sets-sorting .set-sec { transition: none; }
+#slideList.sets-sorting .set-sec.dragging { opacity: .35; outline: 2px dashed var(--navy); outline-offset: -2px; }

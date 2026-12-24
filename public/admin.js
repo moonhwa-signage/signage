@@ -834,6 +834,24 @@
   }
 
   /* ---------- 세트 순서 끌어서 바꾸기 (세트 카드 줄, 세트 묶음 머리 모두) ---------- */
+  /* ---------- 끌어 옮길 때 '여기로 들어가요' 막대 (세트·슬라이드 함께 씀) ---------- */
+  let dropMarkEl = null;
+  function showMark(y, left, width, text, muted = false) {
+    if (!dropMarkEl) {
+      dropMarkEl = document.createElement('div');
+      dropMarkEl.className = 'drop-mark';
+      dropMarkEl.innerHTML = '<i></i><span></span><i></i>';
+      document.body.appendChild(dropMarkEl);
+    }
+    dropMarkEl.style.top = Math.round(y) + 'px';
+    dropMarkEl.style.left = Math.round(left) + 'px';
+    dropMarkEl.style.width = Math.round(width) + 'px';
+    dropMarkEl.querySelector('span').textContent = text;
+    dropMarkEl.classList.toggle('muted', muted);
+    dropMarkEl.hidden = false;
+  }
+  const hideMark = () => { if (dropMarkEl) dropMarkEl.hidden = true; };
+
   function bindSetDrag(p, ch) {
     p.addEventListener('pointerdown', (e) => {
       const grip = e.target.closest('.set-grip');
@@ -854,6 +872,8 @@
           document.body.appendChild(ghost);
           document.body.classList.add('dragging-slides');
           item.classList.add('dragging');
+          const listEl = $('#slideList');
+          if (kind === '.set-sec' && listEl) { listEl.classList.add('sets-sorting'); item.scrollIntoView({ block: 'center' }); } // 세트 사이가 가까워져서 놓을 자리가 잘 보임
           d = { ghost, target: null, x: ev.clientX, y: ev.clientY, raf: 0 };
           const tick = () => { autoScroll(d, find); d.raf = requestAnimationFrame(tick); };
           d.raf = requestAnimationFrame(tick);
@@ -863,19 +883,26 @@
         d.ghost.style.transform = `translate(${d.x + 14}px, ${d.y + 14}px)`;
         find();
       };
+      // 손가락·커서 높이로 '몇 번째 사이'에 들어갈지 정함 (세트 위가 아니어도 됨)
       const find = () => {
         clear();
         d.target = null;
-        const el = document.elementFromPoint(d.x, d.y);
-        const over = el && el.closest(kind);
-        if (!over || over === item || !p.contains(over)) { d.ghost.querySelector('small').textContent = '놓을 자리로 옮겨 주세요'; return; }
-        const r = over.getBoundingClientRect();
-        // 세트 묶음은 높이가 커서 머리 부분 기준으로 앞/뒤를 정함
-        const mid = kind === '.set-sec' ? r.top + Math.min(r.height / 2, 40) : r.top + r.height / 2;
-        const before = d.y < mid;
-        over.classList.add(before ? 'set-drop-before' : 'set-drop-after');
-        d.target = { id: over.dataset.set, before };
-        d.ghost.querySelector('small').textContent = `‘${setById(ch, over.dataset.set).name}’ ${before ? '앞으로' : '뒤로'}`;
+        const items = $$(kind, p);
+        if (!items.length) return;
+        const rects = items.map((el) => el.getBoundingClientRect());
+        let at = items.length; // 이 번호 앞에 들어감
+        for (let i = 0; i < items.length; i++) if (d.y < rects[i].top + rects[i].height / 2) { at = i; break; }
+        const prevEl = items[at - 1], nextEl = items[at];
+        const y = !prevEl ? rects[0].top - 7 : !nextEl ? rects[items.length - 1].bottom + 7 : (rects[at - 1].bottom + rects[at].top) / 2;
+        const box = (nextEl || prevEl).getBoundingClientRect();
+        const self = items.indexOf(item);
+        const same = at === self || at === self + 1; // 지금 자리 그대로
+        const nm = (el) => `‘${setById(ch, el.dataset.set).name}’`;
+        const where = !prevEl ? '맨 위로' : !nextEl ? '맨 아래로' : `${nm(prevEl)}와 ${nm(nextEl)} 사이`;
+        showMark(y, box.left, box.width, same ? '지금 자리 그대로' : `여기로 · ${where}`, same);
+        if (same) { d.ghost.querySelector('small').textContent = '지금 자리 그대로예요'; return; }
+        d.target = nextEl ? { id: nextEl.dataset.set, before: true } : { id: prevEl.dataset.set, before: false };
+        d.ghost.querySelector('small').textContent = where;
       };
       const finish = (cancel) => {
         removeEventListener('pointermove', onMove);
@@ -887,6 +914,8 @@
         d.ghost.remove();
         document.body.classList.remove('dragging-slides');
         item.classList.remove('dragging');
+        $('#slideList')?.classList.remove('sets-sorting');
+        hideMark();
         clear();
         if (cancel || !d.target) return;
         const prev = ch.sets.slice();
@@ -1845,16 +1874,22 @@
     if (!el) return;
     const row = el.closest('#slideList .slide');
     const sec = el.closest('#slideList .set-sec');
+    hideMark();
     if (row && !d.ids.includes(row.dataset.id)) {
       const r = row.getBoundingClientRect();
       const before = d.y < r.top + r.height / 2;
-      row.classList.add(before ? 'drop-before' : 'drop-after');
+      const nb = before ? row.previousElementSibling : row.nextElementSibling; // 옆 줄과의 사이 한가운데에 막대
+      const nr = nb && nb.classList.contains('slide') ? nb.getBoundingClientRect() : null;
+      const y = before ? (nr ? (nr.bottom + r.top) / 2 : r.top - 5) : (nr ? (r.bottom + nr.top) / 2 : r.bottom + 5);
       const s = ch.slides.find((x) => x.id === row.dataset.id);
       d.target = { setId: s.setId, rowId: s.id, before };
+      showMark(y, r.left, r.width, `여기로 · ‘${setById(ch, s.setId).name}’ 세트`);
     } else if (sec && !row) {
       sec.classList.add('drop-into');
       sec.querySelector('.set-drop')?.classList.add('over');
       d.target = { setId: sec.dataset.set };
+      const rows = $$('.slide', sec), r = sec.getBoundingClientRect();
+      if (rows.length) { const lr = rows[rows.length - 1].getBoundingClientRect(); showMark(lr.bottom + 5, lr.left, lr.width, `여기로 · ‘${setById(ch, sec.dataset.set).name}’ 세트 맨 끝`); }
     }
     const label = d.ghost.querySelector('small');
     const st = d.target && setById(ch, d.target.setId);
@@ -1863,6 +1898,7 @@
   function endDrag(ch, d, cancel) {
     cancelAnimationFrame(d.raf);
     d.ghost.remove();
+    hideMark();
     document.body.classList.remove('dragging-slides');
     $$('.dragging, .drop-before, .drop-after, .drop-into, .set-drop.over').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after', 'drop-into', 'over'));
     if (cancel || !d.target) return;
