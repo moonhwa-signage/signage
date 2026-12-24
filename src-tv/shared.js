@@ -1,7 +1,7 @@
 // 관리자 화면과 TV 화면이 함께 쓰는 기본값·계산
 // ※ 이 파일을 고친 뒤에는 `npm run build:tv`로 public/shared.js를 다시 만들어야 합니다(옛 스마트TV 브라우저용 문법으로 바꿈).
 (function (g) {
-  const APP_VERSION = '1.9.7';
+  const APP_VERSION = '1.9.8';
 
   const DEFAULTS = {
     interval: 10,            // 사진 한 장 보여 주는 시간(초)
@@ -233,6 +233,7 @@
   // TV ID: 이 TV의 고유 번호(길고 복잡함)를 사람이 읽기 쉬운 4글자로 줄임. 헷갈리는 글자(0·O·1·I·L) 뺌
   function shortId(id) {
     if (!id) return '';
+    if (/^tv[A-Z0-9]{2,8}$/.test(id)) return id.slice(2); // 전용 주소(/코드/ID)로 연 TV는 주소에 든 ID 그대로
     const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     let h = 2166136261;
     for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul ? Math.imul(h, 16777619) : (h * 16777619) | 0; }

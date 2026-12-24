@@ -16,7 +16,7 @@ var __spreadValues = (a, b) => {
   return a;
 };
 (function(g) {
-  const APP_VERSION = "1.9.7";
+  const APP_VERSION = "1.9.8";
   const DEFAULTS = {
     interval: 10,
     // 사진 한 장 보여 주는 시간(초)
@@ -246,6 +246,7 @@ var __spreadValues = (a, b) => {
   }
   function shortId(id) {
     if (!id) return "";
+    if (/^tv[A-Z0-9]{2,8}$/.test(id)) return id.slice(2);
     const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     let h = 2166136261;
     for (let i = 0; i < id.length; i++) {

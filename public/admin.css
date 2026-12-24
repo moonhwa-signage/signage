@@ -644,3 +644,14 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .list-head h2 svg { width: 18px; height: 18px; align-self: center; }
 .list-head h2 .sub { font-size: 13px; font-weight: 400; color: var(--ink-3); }
 .list-head + .note, .list-head ~ .note { margin: 0 0 10px; }
+/* 목록 머리: 모두 접기·펼치기 */
+.lh-acts { gap: 6px; flex-wrap: wrap; }
+.lh-acts .btn svg { width: 14px; height: 14px; }
+.lh-acts .btn:disabled { opacity: .45; cursor: default; }
+/* TV 전용 주소 줄 */
+.pin-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 4px; padding: 6px 10px; border-radius: 8px; background: #f4f7fb; font-size: 13px; color: var(--ink-2); }
+.pin-line code { font-family: inherit; font-weight: 700; color: var(--navy); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; word-break: break-all; }
+.pin-line.ok { background: #eaf7ef; color: #1c6b40; }
+.pin-line.ok > svg { width: 15px; height: 15px; }
+.pin-line .btn { min-height: 28px; }
+.small-sel { min-height: 30px; font-size: 13px; padding: 2px 8px; width: auto; max-width: 260px; }

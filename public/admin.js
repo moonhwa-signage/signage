@@ -702,7 +702,11 @@
     const perTv = Object.values(ch.devices || {}).filter((d) => Array.isArray(d.sets)).length;
     return `<div class="list-head">
         <h2>${ic('box')} 세트와 슬라이드 <span class="sub">‘${esc(ch.name)}’ 화면에는 <b>켜진 세트</b>만 나와요 · 세트와 슬라이드는 모든 화면이 함께 써요</span></h2>
-        <button class="btn small" id="addSet">${ic('plus')} 새 세트</button>
+        <div class="row lh-acts">
+          <button class="btn small ghost" id="foldAll" title="세트를 모두 접어 제목만 보기">${ic('up')} 모두 접기</button>
+          <button class="btn small ghost" id="unfoldAll" title="세트를 모두 펼쳐 슬라이드 보기">${ic('down')} 모두 펼치기</button>
+          <button class="btn small" id="addSet">${ic('plus')} 새 세트</button>
+        </div>
       </div>
       ${onCount === 0 ? `<p class="note warn">${ic('warn')} 켜진 세트가 없어서 TV에 아무것도 나오지 않아요. 세트 제목 줄의 스위치를 켜 주세요.</p>` : ''}
       ${perTv ? `<p class="note">${ic('tv')} TV ${perTv}대는 [TV 연결]에서 세트를 따로 골라 두어서, 여기 켜기/끄기와 상관없이 정한 세트만 보여요.</p>` : ''}`;
@@ -914,6 +918,10 @@
       refreshSelection();
     }));
     bindSetDrag(p, ch);
+    $('#foldAll').onclick = () => { ch.sets.forEach((x) => collapsedSets.add(x.id)); openDetails.clear(); renderPanel(); };
+    $('#unfoldAll').onclick = () => { collapsedSets.clear(); renderPanel(); };
+    $('#foldAll').disabled = ch.sets.every((x) => collapsedSets.has(x.id));
+    $('#unfoldAll').disabled = !ch.sets.some((x) => collapsedSets.has(x.id));
     $('#addSet').onclick = async () => {
       const name = await ask({ title: '새 세트 만들기', text: '예: 학교 행사일, 평상시, 방학 중. 새 세트는 <b>꺼진 채로</b> 만들어져요. 슬라이드를 넣은 뒤 켜 주세요.', ok: '만들기', input: '' });
       if (!name) return;
@@ -2241,6 +2249,7 @@
     try {
       const r = await api('/api/status');
       lastDevices = r.devices; lastDevicesAt = Date.now();
+      adoptPinned();
       drawDevices();
       drawOffline();
     } catch (e) { if (e.message !== 'AUTH') box.innerHTML = `<span class="muted">불러오지 못했어요: ${esc(e.message)}</span>`; }
@@ -2292,11 +2301,42 @@
   async function checkOffline() {
     if (document.hidden || !state) return;
     if (Date.now() - lastDevicesAt < 14 * 60e3) { drawOffline(); return; }
-    try { const r = await api('/api/status'); lastDevices = r.devices; lastDevicesAt = Date.now(); drawOffline(); if (tab === 'tv') drawDevices(); } catch {}
+    try { const r = await api('/api/status'); lastDevices = r.devices; lastDevicesAt = Date.now(); adoptPinned(); drawOffline(); if (tab === 'tv') drawDevices(); } catch {}
   }
   setInterval(checkOffline, 15 * 60e3);
   document.addEventListener('visibilitychange', checkOffline);
   const devCfg = (ch, id) => ((ch.devices = ch.devices || {})[id] = ch.devices[id] || { name: '', sets: null });
+  // TV 전용 주소: 주소에 TV ID를 담아, TV 브라우저가 저장소를 지워도(껐다 켤 때 등) ID가 바뀌지 않게
+  const pinned = (id) => /^tv[A-Z0-9]{2,8}$/.test(id);
+  const pinUrl = (ch, id) => `${location.origin}/${ch.code}/${S.shortId(id)}`;
+  function pinHtml(ch, d, cfg) {
+    const others = Object.entries(ch.devices || {}).filter(([id, c]) => id !== d.deviceId && (c.name || Array.isArray(c.sets) || Array.isArray(c.tk)));
+    const adopt = !cfg.name && !Array.isArray(cfg.sets) && others.length
+      ? `<select class="inp small-sel" data-adopt aria-label="예전 TV 설정 가져오기"><option value="">예전 TV 설정 가져오기…</option>${others.map(([id, c]) => `<option value="${esc(id)}">${esc(c.name || '이름 없는 TV')} (TV ${S.shortId(id)})</option>`).join('')}</select>` : '';
+    if (pinned(d.deviceId)) return `<div class="pin-line ok">${ic('check')}<span>전용 주소로 연결된 TV예요. 껐다 켜도 ID가 바뀌지 않아요.</span> <code>${esc(pinUrl(ch, d.deviceId).replace(/^https?:\/\//, ''))}</code>${adopt}</div>`;
+    return `<div class="pin-line"><span>껐다 켤 때 ID가 바뀌면 이 TV의 시작 주소를 <b>전용 주소</b>로 바꿔 주세요:</span> <code>${esc(pinUrl(ch, d.deviceId).replace(/^https?:\/\//, ''))}</code><button class="btn small" data-pincopy>${ic('copy')} 복사</button>${adopt}</div>`;
+  }
+  // 설정을 다른 TV ID로 옮기고, 예전 ID는 목록에서 뺌
+  async function moveDevice(ch, fromId, toId) {
+    ch.devices = ch.devices || {};
+    ch.devices[toId] = Object.assign({}, ch.devices[fromId] || {}, ch.devices[toId] && ch.devices[toId].flash ? { flash: ch.devices[toId].flash } : {});
+    delete ch.devices[fromId];
+    changed();
+    if (lastDevices) lastDevices = lastDevices.filter((x) => !(x.code === ch.code && x.deviceId === fromId)); // 목록에서 바로 빼고
+    try { await api(`/api/status?code=${encodeURIComponent(ch.code)}&device=${encodeURIComponent(fromId)}`, { method: 'DELETE' }); } catch {} // 서버 기록도 지움
+  }
+  // 전용 주소로 처음 연 TV: 예전 ID(같은 4글자)에 붙어 있던 이름·설정을 저절로 이어받음
+  function adoptPinned() {
+    if (!state || !lastDevices) return;
+    for (const d of lastDevices) {
+      if (!pinned(d.deviceId)) continue;
+      const ch = state.channels.find((c) => c.code === d.code);
+      if (!ch || (ch.devices && ch.devices[d.deviceId])) continue;
+      const old = Object.keys(ch.devices || {}).find((id) => !pinned(id) && S.shortId(id) === S.shortId(d.deviceId));
+      if (old) { moveDevice(ch, old, d.deviceId); toast(`‘${ch.devices[d.deviceId].name || 'TV ' + S.shortId(d.deviceId)}’가 전용 주소로 연결돼서 예전 설정을 그대로 이어받았어요.`); }
+    }
+  }
+
   function drawDevices() {
     const box = $('#devices');
     if (!box || !lastDevices) return;
@@ -2316,6 +2356,7 @@
           <span class="dot ${fresh ? (d.sleeping ? 'sleep' : 'on') : ''}" title="${stt}"></span>
           <div class="dev-info">
             <div class="dev-name-row"><span class="dev-id" title="이 TV의 ID · TV 화면 왼쪽 위에도 같은 ID가 보여요">TV <b>${S.shortId(d.deviceId)}</b></span><input class="inp dev-name" data-devname value="${esc(cfg.name || '')}" placeholder="TV 이름 (예: 1층 현관 TV)" maxlength="30" aria-label="TV 이름"></div>
+            ${pinHtml(ch, d, cfg)}
             <div class="muted small-text"><b class="${fresh ? 'ok-text' : ''}">${stt}</b> · 마지막 신호 ${ago(d.at)} · ${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app ? ` · 앱 v${esc(d.app)}${d.app !== S.APP_VERSION ? ' → 곧 새 버전으로 바뀌어요' : ''}` : ''}</div>
           </div>
           <div class="row" style="gap:4px">
@@ -2356,6 +2397,20 @@
       </div>`;
     }).join('');
     const devOf = (el) => el.closest('[data-dev]').dataset.dev;
+    $$('[data-pincopy]', box).forEach((b) => (b.onclick = async () => {
+      const u = pinUrl(ch, devOf(b));
+      try { await navigator.clipboard.writeText(u); toast('전용 주소를 복사했어요. TV 브라우저의 시작 페이지(홈페이지)나 즐겨찾기를 이 주소로 바꿔 주세요.'); }
+      catch { prompt('이 주소를 복사해 주세요', u); }
+    }));
+    $$('[data-adopt]', box).forEach((sel) => (sel.onchange = async () => {
+      const from = sel.value, to = devOf(sel);
+      if (!from) return;
+      const c = (ch.devices || {})[from] || {};
+      if (!(await ask({ title: '예전 TV 설정을 가져올까요?', text: `‘${esc(c.name || '이름 없는 TV')}’(TV ${S.shortId(from)})의 이름과 세트·문구 설정을 이 TV(TV ${S.shortId(to)})로 옮겨요. 예전 TV는 목록에서 빠져요. 같은 TV가 껐다 켜면서 ID가 바뀐 경우에 써요.`, ok: '가져오기' }))) { sel.value = ''; return; }
+      await moveDevice(ch, from, to);
+      drawDevices(); drawOffline();
+      toast(`‘${c.name || 'TV ' + S.shortId(from)}’ 설정을 TV ${S.shortId(to)}로 옮겼어요.`);
+    }));
     $$('[data-devname]', box).forEach((inp) => {
       inp.onchange = () => { devCfg(ch, devOf(inp)).name = inp.value.trim(); changed(); };
       inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
