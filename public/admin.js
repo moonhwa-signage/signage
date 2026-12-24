@@ -696,25 +696,16 @@
   }
   let uploadSetId = null;
 
-  function setsCardHtml(ch) {
+  // 세트·슬라이드 목록 머리: 제목, [새 세트], 꼭 알아야 할 안내 (예전 위쪽 세트 카드는 아래 세트 묶음과 겹쳐서 없앰)
+  function setsHeadHtml(ch) {
     const onCount = ch.sets.filter((x) => isOn(ch, x)).length;
-    return `<div class="card sets-card">
-      <div class="card-head"><h2>${ic('box')} 세트 <span class="sub">‘${esc(ch.name)}’ 화면에는 <b>켜진 세트</b>만 나와요 · 세트와 슬라이드는 모든 화면이 함께 써요</span></h2>
-        <button class="btn small" id="addSet">${ic('plus')} 새 세트</button></div>
-      <div class="set-rows">${ch.sets.map((x) => {
-        const n = slidesIn(ch, x.id).length;
-        return `<div class="set-row ${isOn(ch, x) ? 'on' : ''}" data-set="${x.id}" style="--sc:${setColor(ch, x.id)}">
-          <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
-          <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${isOn(ch, x) ? 'checked' : ''}><span class="tg"></span><span class="sr">${esc(x.name)} 켜기</span></label>
-          <button class="set-name-btn" data-jump title="이 세트 슬라이드로 가기"><b>${esc(x.name)}</b>${S.scheduleText(x.schedule) ? `<small class="sched-mini">${ic('cal')} ${esc(S.scheduleText(x.schedule))}</small>` : ''}</button>
-          <span class="muted small-text">슬라이드 ${n}개</span>
-          ${setStateHtml(ch, x)}
-          ${ch.sets.length > 1 && !(isOn(ch, x) && onCount === 1) ? `<button class="btn small" data-solo>이 세트만 켜기</button>` : '<span></span>'}
-        </div>`;
-      }).join('')}</div>
-      ${onCount === 0 ? `<p class="note warn">${ic('warn')} 켜진 세트가 없어서 TV에 아무것도 나오지 않아요.</p>` : ''}
-      ${(() => { const n = Object.values(ch.devices || {}).filter((d) => Array.isArray(d.sets)).length; return n ? `<p class="note">${ic('tv')} TV ${n}대는 [TV 연결]에서 세트를 따로 골라 두어서, 여기 켜기/끄기와 상관없이 정한 세트만 보여요.</p>` : ''; })()}
-    </div>`;
+    const perTv = Object.values(ch.devices || {}).filter((d) => Array.isArray(d.sets)).length;
+    return `<div class="list-head">
+        <h2>${ic('box')} 세트와 슬라이드 <span class="sub">‘${esc(ch.name)}’ 화면에는 <b>켜진 세트</b>만 나와요 · 세트와 슬라이드는 모든 화면이 함께 써요</span></h2>
+        <button class="btn small" id="addSet">${ic('plus')} 새 세트</button>
+      </div>
+      ${onCount === 0 ? `<p class="note warn">${ic('warn')} 켜진 세트가 없어서 TV에 아무것도 나오지 않아요. 세트 제목 줄의 스위치를 켜 주세요.</p>` : ''}
+      ${perTv ? `<p class="note">${ic('tv')} TV ${perTv}대는 [TV 연결]에서 세트를 따로 골라 두어서, 여기 켜기/끄기와 상관없이 정한 세트만 보여요.</p>` : ''}`;
   }
 
   // 기간이 끝난 슬라이드: 슬라이드 기간이 지났거나, 들어 있는 세트의 기간이 지난 것
@@ -773,7 +764,6 @@
         <button class="pill pill-btn" id="datePrev" title="다른 날짜·시각에 TV에 나올 슬라이드 확인">${ic('cal')} 날짜별로 미리 확인</button>
       </div>
       ${endedBarHtml(ch)}
-      ${setsCardHtml(ch)}
       <div class="card">
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="사진이나 영상 올리기">
           <div class="big-ic">${ic('upload')}</div>
@@ -794,6 +784,7 @@
         <span class="tc-txt"><b>유튜브 영상 넣기</b><small>유튜브 주소만 붙여 넣으면 TV에서 그 영상이 재생돼요 (인터넷 필요)</small></span>
         <span class="tc-go">${ic('plus')} 넣기</span>
       </button>
+      ${setsHeadHtml(ch)}
       ${ch.slides.length ? selectBarHtml(ch) : ''}
       <div class="slides" id="slideList">${ch.sets.map((x, si) => {
         const list = slidesIn(ch, x.id);
@@ -931,6 +922,7 @@
       uploadSetId = x.id;
       changed({ render: true });
       toast(`‘${name}’ 세트를 만들었어요. 이제 올리는 파일은 이 세트에 들어가요.`);
+      setTimeout(() => document.getElementById('sec-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
     };
     $('#upSet').onchange = (e) => { uploadSetId = e.target.value; };
     $$('[data-setsw]', p).forEach((b) => (b.onchange = () => {

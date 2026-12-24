@@ -638,3 +638,9 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 .s-edit { gap: 4px; white-space: nowrap; }
 .s-edit svg { width: 15px; height: 15px; }
 @media (max-width: 760px) { .s-edit span { display: none; } .s-edit { padding: 0 8px; } }
+/* 세트·슬라이드 목록 머리 (위쪽 세트 카드 대신) */
+.list-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 22px 0 10px; }
+.list-head h2 { margin: 0; font-size: 18px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.list-head h2 svg { width: 18px; height: 18px; align-self: center; }
+.list-head h2 .sub { font-size: 13px; font-weight: 400; color: var(--ink-3); }
+.list-head + .note, .list-head ~ .note { margin: 0 0 10px; }
