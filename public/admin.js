@@ -15,6 +15,7 @@
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   const IC = {
+    download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/>',
     image: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/>',
     video: '<rect x="2.5" y="5.5" width="13.5" height="13" rx="2"/><path d="M16 10l5.5-3v10L16 14"/>',
@@ -2546,6 +2547,149 @@
     pushPreview(true);
     toast(`‘${name}’ 화면을 만들었어요. 켜진 세트와 꾸미기 설정은 앞 화면과 같게 시작해요. 세트 켜기/끄기로 바꿔 주세요.`, null, 8000);
   }
+  /* ---------- 전체 백업 파일: 설정 + 올린 사진·영상을 .zip 하나로 (다른 계정으로 옮기기) ---------- */
+  const BK_MANIFEST = 'signage-backup.json';
+  const isMediaKey = (k) => typeof k === 'string' && /^media\/[a-z0-9-]+\.[a-z0-9]{2,5}$/.test(k);
+  // 설정 안에서 서버 파일을 가리키는 모든 자리 (슬라이드·썸네일·로고·꺼짐 화면 그림)
+  function mediaRefs(st) {
+    const refs = [];
+    const slides = [...((st.library && st.library.slides) || [])];
+    for (const c of st.channels || []) if (Array.isArray(c.slides)) slides.push(...c.slides);
+    for (const s of slides) { refs.push([s, 'key']); refs.push([s, 'thumbKey']); }
+    for (const c of st.channels || []) {
+      const x = c.settings || {};
+      if (x.logo) refs.push([x.logo, 'key']);
+      if (x.sleep) refs.push([x.sleep, 'imageKey']);
+    }
+    return refs.filter(([o, k]) => isMediaKey(o[k]));
+  }
+  const fmtMB = (b) => (b >= 1048576 ? (b / 1048576).toFixed(b >= 104857600 ? 0 : 1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB');
+  function progressBox(title) {
+    const d = document.createElement('dialog');
+    d.className = 'bk-dialog';
+    d.innerHTML = `<h3>${esc(title)}</h3><div class="bk-bar"><i></i></div><p class="bk-text" role="status">준비하는 중…</p><p class="note">이 창을 닫거나 다른 페이지로 가지 마세요. 파일이 많으면 몇 분 걸려요.</p><div class="acts"><button class="btn" data-bk="cancel">그만두기</button></div>`;
+    document.body.appendChild(d);
+    let cancelled = false;
+    d.querySelector('[data-bk=cancel]').onclick = () => { cancelled = true; d.querySelector('.bk-text').textContent = '그만두는 중…'; };
+    d.addEventListener('cancel', (e) => e.preventDefault());
+    d.showModal();
+    return {
+      set(frac, text) { d.querySelector('.bk-bar i').style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%'; d.querySelector('.bk-text').textContent = text; },
+      get cancelled() { return cancelled; },
+      close() { d.close(); d.remove(); },
+    };
+  }
+
+  async function exportFull() {
+    if (DEMO) return toast('체험 모드에서는 전체 백업을 만들 수 없어요.');
+    if (seq !== savedSeq) { await save().catch(() => {}); }
+    const snap = JSON.parse(JSON.stringify(state));
+    const keys = [...new Set(mediaRefs(snap).map(([o, k]) => o[k]))];
+    const pb = progressBox('전체 백업 파일 만들기');
+    try {
+      const files = [], entries = [];
+      let got = 0;
+      for (let i = 0; i < keys.length; i++) {
+        if (pb.cancelled) throw new Error('CANCEL');
+        pb.set(i / (keys.length + 1), `사진·영상 받는 중 ${i + 1} / ${keys.length} (${fmtMB(got)})`);
+        const r = await fetch(mediaSrc(keys[i]));
+        if (!r.ok) { files.push({ key: keys[i], missing: true }); continue; } // 서버에서 지워진 파일은 건너뜀
+        const blob = await r.blob();
+        got += blob.size;
+        files.push({ key: keys[i], type: blob.type || r.headers.get('content-type') || '', size: blob.size });
+        entries.push({ name: keys[i], blob });
+      }
+      const slides = (snap.library && snap.library.slides) || [];
+      const manifest = {
+        app: 'signage', format: 1, appVersion: S.APP_VERSION, exportedAt: new Date().toISOString(), from: location.host,
+        summary: { screens: snap.channels.length, sets: ((snap.library && snap.library.sets) || []).length, slides: slides.length, files: entries.length, bytes: got },
+        files, state: snap,
+      };
+      entries.unshift({ name: BK_MANIFEST, blob: new Blob([JSON.stringify(manifest, null, 1)], { type: 'application/json' }) });
+      const zip = await SignageBackup.makeZip(entries, (n, all) => pb.set((keys.length + n / all) / (keys.length + 1), `백업 파일로 묶는 중 ${n} / ${all}`), () => pb.cancelled);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(zip);
+      a.download = `사이니지 전체백업 ${S.ymd(new Date())}.zip`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      pb.close();
+      const miss = files.filter((f) => f.missing).length;
+      toast(`전체 백업 파일을 내려받았어요 (${fmtMB(zip.size)}, 사진·영상 ${entries.length - 1}개).${miss ? ` 서버에 없는 파일 ${miss}개는 빠졌어요.` : ''}`, null, 9000);
+    } catch (e) {
+      pb.close();
+      if (e.message !== 'CANCEL') toast('백업 파일을 만들지 못했어요: ' + e.message, null, 9000); else toast('그만뒀어요.');
+    }
+  }
+
+  async function importFull(file) {
+    if (DEMO) return toast('체험 모드에서는 백업 파일로 되살릴 수 없어요.');
+    let zip, manifest;
+    try {
+      zip = await SignageBackup.readZip(file);
+      const mb = await zip.get(BK_MANIFEST);
+      if (!mb) throw new Error('NOTOURS');
+      manifest = JSON.parse(await mb.text());
+      if (manifest.app !== 'signage' || !manifest.state || !Array.isArray(manifest.state.channels)) throw new Error('NOTOURS');
+    } catch (e) {
+      const why = e.message === 'COMPRESSED' ? '압축 프로그램으로 다시 묶은 파일 같아요. 처음 내려받은 백업 파일을 그대로 넣어 주세요.'
+        : '이 앱의 [전체 백업 파일 내려받기]로 만든 파일이 아니에요.';
+      return toast('백업 파일을 읽지 못했어요. ' + why, null, 9000);
+    }
+    const sm = manifest.summary || {};
+    const files = (manifest.files || []).filter((f) => !f.missing);
+    const total = files.reduce((a, f) => a + (f.size || 0), 0);
+    // 이미 이 서버에 있는 파일(같은 계정에 되살릴 때)은 다시 올리지 않음
+    const exists = new Set();
+    await Promise.all(files.map(async (f) => { try { const r = await fetch(mediaSrc(f.key), { method: 'HEAD' }); if (r.ok) exists.add(f.key); } catch {} }));
+    const todo = files.filter((f) => !exists.has(f.key));
+    const upBytes = todo.reduce((a, f) => a + (f.size || 0), 0);
+    let used = 0;
+    try { used = (await api('/api/storage')).total || 0; } catch {}
+    const writes = todo.reduce((a, f) => a + 2 + Math.ceil((f.size || 1) / (20 * 1048576)), 0) + 5;
+    const warns = [];
+    if (used + upBytes > 1024 * 1048576) warns.push(`⚠ 저장 공간이 모자랄 수 있어요(지금 ${fmtMB(used)} + 새로 올릴 ${fmtMB(upBytes)} > 1GB).`);
+    if (writes > 800) warns.push(`⚠ 오늘 저장 횟수(하루 1,000번)를 거의 다 쓰게 돼요(약 ${writes}번). 도중에 멈추면 내일 [이어서 올리기]를 눌러 주세요.`);
+    const ok = await ask({
+      title: '백업 파일로 되살릴까요?',
+      text: `<b>${esc(new Date(manifest.exportedAt).toLocaleString('ko-KR'))}</b>에 ${esc(manifest.from || '')}에서 만든 백업이에요.<br>화면 ${sm.screens ?? manifest.state.channels.length}개 · 세트 ${sm.sets ?? '-'}개 · 슬라이드 ${sm.slides ?? '-'}개 · 사진·영상 ${files.length}개(${fmtMB(total)})<br><br>`
+        + `지금 이 계정의 화면·세트·슬라이드·꾸미기 설정이 <b>모두 백업 내용으로 바뀌어요</b>. 지금 상태는 [이전으로 되돌리기]에 오늘 날짜로 남아요.`
+        + `${exists.size ? `<br>이미 이 계정에 있는 파일 ${exists.size}개는 다시 올리지 않아요.` : ''}${warns.length ? '<br><br>' + warns.join('<br>') : ''}`,
+      ok: '되살리기', danger: true,
+    });
+    if (!ok) return;
+    const map = new Map(); // 예전 파일 이름 → 이 계정의 새 파일 이름
+    exists.forEach((k) => map.set(k, k));
+    const pb = progressBox('백업 파일로 되살리기');
+    let doneBytes = 0;
+    try {
+      for (let i = 0; i < todo.length; i++) {
+        if (pb.cancelled) throw new Error('CANCEL');
+        const f = todo[i];
+        const blob = await zip.get(f.key);
+        if (!blob) continue;
+        const ext = (f.key.match(/\.([a-z0-9]{2,5})$/) || [])[1] || 'bin';
+        const base = doneBytes;
+        const nk = await putFile(blob, 'restore.' + ext, f.type || blob.type || 'application/octet-stream', (b) => pb.set(upBytes ? (base + b) / upBytes : 1, `사진·영상 올리는 중 ${i + 1} / ${todo.length} (${fmtMB(base + b)} / ${fmtMB(upBytes)})`));
+        map.set(f.key, nk);
+        doneBytes += blob.size;
+      }
+      pb.set(1, '설정을 바꾸는 중…');
+      const st = JSON.parse(JSON.stringify(manifest.state));
+      for (const [o, k] of mediaRefs(st)) o[k] = map.get(o[k]) || '';
+      delete st.rev; delete st.backupAt;
+      state = st; normalize();
+      changed({ header: true });
+      await save();
+      renderAll();
+      pb.close();
+      toast(`되살렸어요. 화면 ${state.channels.length}개, 슬라이드 ${state.library.slides.length}개, 사진·영상 ${todo.length}개를 올렸어요. TV는 화면 코드가 같으면 새 주소로 열기만 하면 돼요.`, null, 12000);
+    } catch (e) {
+      pb.close();
+      const n = [...map.keys()].length - exists.size;
+      toast(`${e.message === 'CANCEL' ? '그만뒀어요' : '되살리다 멈췄어요: ' + e.message}. 설정은 아직 바뀌지 않았어요. 같은 파일로 다시 시작하면 이미 올린 ${n}개는 건너뛰어요.`, null, 12000);
+    }
+  }
+
   function renderManage(p) {
     const ch = cur();
     p.innerHTML = `
@@ -2567,6 +2711,16 @@
         <div class="card-head"><h2>${ic('box')} 저장 공간 <span class="sub">무료 1GB</span></h2></div>
         <div id="storage" class="muted">계산하는 중…</div>
       </div>
+      <div class="card bk-card">
+        <div class="card-head"><h2>${ic('box')} 전체 백업 · 다른 계정으로 옮기기 <span class="sub">설정과 올린 사진·영상을 파일 하나로</span></h2></div>
+        <p class="small-text" style="margin:0 0 12px">화면·세트·슬라이드·글자 공지·유튜브·꾸미기 설정·TV 이름과 <b>올린 사진·영상 파일까지</b> 모두 <b>.zip 파일 하나</b>에 담아요. 새 Cloudflare 계정에 앱을 설치한 뒤 그 계정의 관리 화면에서 이 파일을 넣으면 그대로 되살아나요.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn primary" id="bkExport">${ic('download')} 전체 백업 파일 내려받기</button>
+          <label class="btn" for="bkFile">${ic('upload')} 백업 파일로 되살리기</label>
+          <input type="file" id="bkFile" accept=".zip,application/zip" hidden>
+        </div>
+        <p class="note" style="margin-top:10px">되살리면 이 계정의 지금 내용이 <b>모두 백업 내용으로 바뀌어요</b>(지금 상태는 아래 ‘이전으로 되돌리기’에 남아요). TV는 화면 코드가 그대로라서 <b>새 주소/화면코드</b>로 열면 돼요. 사진·영상이 많으면 저장 공간(1GB)과 하루 저장 횟수(1,000번)를 확인해요.</p>
+      </div>
       <div class="card">
         <div class="card-head"><h2>${ic('history')} 이전으로 되돌리기 <span class="sub">날짜별로 약 15일치 보관</span></h2></div>
         <div id="backups" class="list-plain"><span class="muted">불러오는 중…</span></div>
@@ -2585,6 +2739,8 @@
         <p class="small-text muted" style="margin:0">비밀번호는 Cloudflare 설정의 <b>ADMIN_PASSWORD</b> 값이에요. 바꾸면 모든 PC에서 다시 로그인해야 해요. (설치 안내서 4단계)</p>
       </div>`;
     $('#addCh').onclick = addChannel;
+    $('#bkExport').onclick = exportFull;
+    $('#bkFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importFull(f); };
     $$('[data-theme-pick]', p).forEach((b) => (b.onclick = () => { setTheme(b.dataset.themePick); renderPanel(); }));
     $$('[data-accent-pick]', p).forEach((b) => (b.onclick = () => { setAccent(b.dataset.accentPick); renderPanel(); }));
     $$('[data-chname]', p).forEach((inp) => inp.addEventListener('change', () => {

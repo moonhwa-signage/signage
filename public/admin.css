@@ -672,3 +672,9 @@ dialog.lb-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-
 #slideList.sets-sorting .set-sec > :not(.set-head) { display: none !important; }
 #slideList.sets-sorting .set-sec { transition: none; }
 #slideList.sets-sorting .set-sec.dragging { opacity: .35; outline: 2px dashed var(--navy); outline-offset: -2px; }
+/* 전체 백업 */
+.bk-card { border-left: 5px solid var(--navy); }
+dialog.bk-dialog { width: 520px; max-width: calc(100vw - 24px); }
+.bk-bar { height: 14px; border-radius: 7px; background: #e6edf5; overflow: hidden; margin: 14px 0 8px; }
+.bk-bar i { display: block; height: 100%; width: 0; background: var(--navy); border-radius: 7px; transition: width .2s ease; }
+.bk-text { font-weight: 700; margin: 0 0 6px !important; font-variant-numeric: tabular-nums; }
