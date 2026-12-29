@@ -747,16 +747,29 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
     } else el.hidden = true;
   }
   let myId = "";
+  const PIN = (qs.get("tv") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  function readCookie(k) {
+    const m = document.cookie.match(new RegExp("(?:^|; )" + k + "=([^;]*)"));
+    return m ? decodeURIComponent(m[1]) : "";
+  }
   function deviceId() {
     if (myId) return myId;
-    try {
-      myId = localStorage.getItem("sg-device") || "";
-      if (!myId) {
-        myId = Math.random().toString(36).slice(2, 12);
-        localStorage.setItem("sg-device", myId);
+    if (PIN.length >= 2) myId = "tv" + PIN;
+    else {
+      try {
+        myId = localStorage.getItem("sg-device") || "";
+      } catch (e) {
       }
+      if (!myId) myId = readCookie("sg-device");
+      if (!myId) myId = Math.random().toString(36).slice(2, 12);
+    }
+    try {
+      localStorage.setItem("sg-device", myId);
     } catch (e) {
-      myId = "tmp" + Math.random().toString(36).slice(2, 8);
+    }
+    try {
+      document.cookie = "sg-device=" + encodeURIComponent(myId) + "; max-age=34560000; path=/; samesite=lax";
+    } catch (e) {
     }
     return myId;
   }
@@ -836,7 +849,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
         localStorage.setItem("sg-code", v);
       } catch (e2) {
       }
-      location.replace("/tv?c=" + v);
+      location.replace("/tv?c=" + v + (PIN ? "&tv=" + PIN : ""));
       return;
     }
     try {
@@ -849,7 +862,7 @@ const MOVE = "onpointermove" in window ? "pointermove" : "mousemove";
         localStorage.setItem("sg-code", v);
       } catch (e2) {
       }
-      location.replace("/tv?c=" + v);
+      location.replace("/tv?c=" + v + (PIN ? "&tv=" + PIN : ""));
     } catch (e2) {
       $("#setupErr").textContent = "\uC778\uD130\uB137 \uC5F0\uACB0\uC744 \uD655\uC778\uD574 \uC8FC\uC138\uC694.";
     }

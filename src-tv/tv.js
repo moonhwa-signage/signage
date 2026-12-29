@@ -563,10 +563,21 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
 
   /* ---------- 이 TV의 고유 번호 (관리 화면 [TV 연결]에서 TV마다 세트를 고를 때 씀) ---------- */
   let myId = '';
+  // 이 TV의 고유 번호.
+  // 1) 전용 주소(/화면코드/TVID → ?tv=TVID)로 열었으면 주소에 든 ID를 씀 → 브라우저가 저장소를 지워도 바뀌지 않음
+  // 2) 아니면 브라우저 저장소 → 쿠키 순서로 찾고, 없으면 새로 만듦 (둘 다에 적어 둠)
+  const PIN = (qs.get('tv') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  function readCookie(k) { const m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; }
   function deviceId() {
     if (myId) return myId;
-    try { myId = localStorage.getItem('sg-device') || ''; if (!myId) { myId = Math.random().toString(36).slice(2, 12); localStorage.setItem('sg-device', myId); } }
-    catch { myId = 'tmp' + Math.random().toString(36).slice(2, 8); }
+    if (PIN.length >= 2) myId = 'tv' + PIN;
+    else {
+      try { myId = localStorage.getItem('sg-device') || ''; } catch (e) {}
+      if (!myId) myId = readCookie('sg-device');
+      if (!myId) myId = Math.random().toString(36).slice(2, 12);
+    }
+    try { localStorage.setItem('sg-device', myId); } catch (e) {}
+    try { document.cookie = 'sg-device=' + encodeURIComponent(myId) + '; max-age=34560000; path=/; samesite=lax'; } catch (e) {}
     return myId;
   }
 
@@ -622,12 +633,12 @@ const MOVE = 'onpointermove' in window ? 'pointermove' : 'mousemove';
     const v = $('#codeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (v.length < 4) { $('#setupErr').textContent = '코드를 끝까지 넣어 주세요.'; return; }
     $('#setupErr').textContent = '확인하는 중…';
-    if (isDemo(v)) { try { localStorage.setItem('sg-code', v); } catch {} location.replace('/tv?c=' + v); return; }
+    if (isDemo(v)) { try { localStorage.setItem('sg-code', v); } catch {} location.replace('/tv?c=' + v + (PIN ? '&tv=' + PIN : '')); return; }
     try {
       const r = await fetch('/api/play/' + v, { cache: 'no-store' });
       if (!r.ok) { $('#setupErr').textContent = (await r.json().catch(() => ({}))).error || '연결하지 못했어요.'; return; }
       try { localStorage.setItem('sg-code', v); } catch {}
-      location.replace('/tv?c=' + v);
+      location.replace('/tv?c=' + v + (PIN ? '&tv=' + PIN : ''));
     } catch { $('#setupErr').textContent = '인터넷 연결을 확인해 주세요.'; }
   });
 

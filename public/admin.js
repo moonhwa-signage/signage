@@ -15,6 +15,7 @@
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   const IC = {
+    download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/>',
     image: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/>',
     video: '<rect x="2.5" y="5.5" width="13.5" height="13" rx="2"/><path d="M16 10l5.5-3v10L16 14"/>',
@@ -29,6 +30,7 @@
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
     badge: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/>',
@@ -695,25 +697,20 @@
   }
   let uploadSetId = null;
 
-  function setsCardHtml(ch) {
+  // 세트·슬라이드 목록 머리: 제목, [새 세트], 꼭 알아야 할 안내 (예전 위쪽 세트 카드는 아래 세트 묶음과 겹쳐서 없앰)
+  function setsHeadHtml(ch) {
     const onCount = ch.sets.filter((x) => isOn(ch, x)).length;
-    return `<div class="card sets-card">
-      <div class="card-head"><h2>${ic('box')} 세트 <span class="sub">‘${esc(ch.name)}’ 화면에는 <b>켜진 세트</b>만 나와요 · 세트와 슬라이드는 모든 화면이 함께 써요</span></h2>
-        <button class="btn small" id="addSet">${ic('plus')} 새 세트</button></div>
-      <div class="set-rows">${ch.sets.map((x) => {
-        const n = slidesIn(ch, x.id).length;
-        return `<div class="set-row ${isOn(ch, x) ? 'on' : ''}" data-set="${x.id}" style="--sc:${setColor(ch, x.id)}">
-          <span class="set-grip" title="끌어서 세트 순서 바꾸기">${ic('grip')}</span>
-          <label class="switch" title="이 세트를 TV에 보이기"><input type="checkbox" data-setsw ${isOn(ch, x) ? 'checked' : ''}><span class="tg"></span><span class="sr">${esc(x.name)} 켜기</span></label>
-          <button class="set-name-btn" data-jump title="이 세트 슬라이드로 가기"><b>${esc(x.name)}</b>${S.scheduleText(x.schedule) ? `<small class="sched-mini">${ic('cal')} ${esc(S.scheduleText(x.schedule))}</small>` : ''}</button>
-          <span class="muted small-text">슬라이드 ${n}개</span>
-          ${setStateHtml(ch, x)}
-          ${ch.sets.length > 1 && !(isOn(ch, x) && onCount === 1) ? `<button class="btn small" data-solo>이 세트만 켜기</button>` : '<span></span>'}
-        </div>`;
-      }).join('')}</div>
-      ${onCount === 0 ? `<p class="note warn">${ic('warn')} 켜진 세트가 없어서 TV에 아무것도 나오지 않아요.</p>` : ''}
-      ${(() => { const n = Object.values(ch.devices || {}).filter((d) => Array.isArray(d.sets)).length; return n ? `<p class="note">${ic('tv')} TV ${n}대는 [TV 연결]에서 세트를 따로 골라 두어서, 여기 켜기/끄기와 상관없이 정한 세트만 보여요.</p>` : ''; })()}
-    </div>`;
+    const perTv = Object.values(ch.devices || {}).filter((d) => Array.isArray(d.sets)).length;
+    return `<div class="list-head">
+        <h2>${ic('box')} 세트와 슬라이드 <span class="sub">‘${esc(ch.name)}’ 화면에는 <b>켜진 세트</b>만 나와요 · 세트와 슬라이드는 모든 화면이 함께 써요</span></h2>
+        <div class="row lh-acts">
+          <button class="btn small ghost" id="foldAll" title="세트를 모두 접어 제목만 보기">${ic('up')} 모두 접기</button>
+          <button class="btn small ghost" id="unfoldAll" title="세트를 모두 펼쳐 슬라이드 보기">${ic('down')} 모두 펼치기</button>
+          <button class="btn small" id="addSet">${ic('plus')} 새 세트</button>
+        </div>
+      </div>
+      ${onCount === 0 ? `<p class="note warn">${ic('warn')} 켜진 세트가 없어서 TV에 아무것도 나오지 않아요. 세트 제목 줄의 스위치를 켜 주세요.</p>` : ''}
+      ${perTv ? `<p class="note">${ic('tv')} TV ${perTv}대는 [TV 연결]에서 세트를 따로 골라 두어서, 여기 켜기/끄기와 상관없이 정한 세트만 보여요.</p>` : ''}`;
   }
 
   // 기간이 끝난 슬라이드: 슬라이드 기간이 지났거나, 들어 있는 세트의 기간이 지난 것
@@ -772,7 +769,6 @@
         <button class="pill pill-btn" id="datePrev" title="다른 날짜·시각에 TV에 나올 슬라이드 확인">${ic('cal')} 날짜별로 미리 확인</button>
       </div>
       ${endedBarHtml(ch)}
-      ${setsCardHtml(ch)}
       <div class="card">
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="사진이나 영상 올리기">
           <div class="big-ic">${ic('upload')}</div>
@@ -793,6 +789,7 @@
         <span class="tc-txt"><b>유튜브 영상 넣기</b><small>유튜브 주소만 붙여 넣으면 TV에서 그 영상이 재생돼요 (인터넷 필요)</small></span>
         <span class="tc-go">${ic('plus')} 넣기</span>
       </button>
+      ${setsHeadHtml(ch)}
       ${ch.slides.length ? selectBarHtml(ch) : ''}
       <div class="slides" id="slideList">${ch.sets.map((x, si) => {
         const list = slidesIn(ch, x.id);
@@ -838,6 +835,24 @@
   }
 
   /* ---------- 세트 순서 끌어서 바꾸기 (세트 카드 줄, 세트 묶음 머리 모두) ---------- */
+  /* ---------- 끌어 옮길 때 '여기로 들어가요' 막대 (세트·슬라이드 함께 씀) ---------- */
+  let dropMarkEl = null;
+  function showMark(y, left, width, text, muted = false) {
+    if (!dropMarkEl) {
+      dropMarkEl = document.createElement('div');
+      dropMarkEl.className = 'drop-mark';
+      dropMarkEl.innerHTML = '<i></i><span></span><i></i>';
+      document.body.appendChild(dropMarkEl);
+    }
+    dropMarkEl.style.top = Math.round(y) + 'px';
+    dropMarkEl.style.left = Math.round(left) + 'px';
+    dropMarkEl.style.width = Math.round(width) + 'px';
+    dropMarkEl.querySelector('span').textContent = text;
+    dropMarkEl.classList.toggle('muted', muted);
+    dropMarkEl.hidden = false;
+  }
+  const hideMark = () => { if (dropMarkEl) dropMarkEl.hidden = true; };
+
   function bindSetDrag(p, ch) {
     p.addEventListener('pointerdown', (e) => {
       const grip = e.target.closest('.set-grip');
@@ -858,6 +873,8 @@
           document.body.appendChild(ghost);
           document.body.classList.add('dragging-slides');
           item.classList.add('dragging');
+          const listEl = $('#slideList');
+          if (kind === '.set-sec' && listEl) { listEl.classList.add('sets-sorting'); item.scrollIntoView({ block: 'center' }); } // 세트 사이가 가까워져서 놓을 자리가 잘 보임
           d = { ghost, target: null, x: ev.clientX, y: ev.clientY, raf: 0 };
           const tick = () => { autoScroll(d, find); d.raf = requestAnimationFrame(tick); };
           d.raf = requestAnimationFrame(tick);
@@ -867,19 +884,26 @@
         d.ghost.style.transform = `translate(${d.x + 14}px, ${d.y + 14}px)`;
         find();
       };
+      // 손가락·커서 높이로 '몇 번째 사이'에 들어갈지 정함 (세트 위가 아니어도 됨)
       const find = () => {
         clear();
         d.target = null;
-        const el = document.elementFromPoint(d.x, d.y);
-        const over = el && el.closest(kind);
-        if (!over || over === item || !p.contains(over)) { d.ghost.querySelector('small').textContent = '놓을 자리로 옮겨 주세요'; return; }
-        const r = over.getBoundingClientRect();
-        // 세트 묶음은 높이가 커서 머리 부분 기준으로 앞/뒤를 정함
-        const mid = kind === '.set-sec' ? r.top + Math.min(r.height / 2, 40) : r.top + r.height / 2;
-        const before = d.y < mid;
-        over.classList.add(before ? 'set-drop-before' : 'set-drop-after');
-        d.target = { id: over.dataset.set, before };
-        d.ghost.querySelector('small').textContent = `‘${setById(ch, over.dataset.set).name}’ ${before ? '앞으로' : '뒤로'}`;
+        const items = $$(kind, p);
+        if (!items.length) return;
+        const rects = items.map((el) => el.getBoundingClientRect());
+        let at = items.length; // 이 번호 앞에 들어감
+        for (let i = 0; i < items.length; i++) if (d.y < rects[i].top + rects[i].height / 2) { at = i; break; }
+        const prevEl = items[at - 1], nextEl = items[at];
+        const y = !prevEl ? rects[0].top - 7 : !nextEl ? rects[items.length - 1].bottom + 7 : (rects[at - 1].bottom + rects[at].top) / 2;
+        const box = (nextEl || prevEl).getBoundingClientRect();
+        const self = items.indexOf(item);
+        const same = at === self || at === self + 1; // 지금 자리 그대로
+        const nm = (el) => `‘${setById(ch, el.dataset.set).name}’`;
+        const where = !prevEl ? '맨 위로' : !nextEl ? '맨 아래로' : `${nm(prevEl)}와 ${nm(nextEl)} 사이`;
+        showMark(y, box.left, box.width, same ? '지금 자리 그대로' : `여기로 · ${where}`, same);
+        if (same) { d.ghost.querySelector('small').textContent = '지금 자리 그대로예요'; return; }
+        d.target = nextEl ? { id: nextEl.dataset.set, before: true } : { id: prevEl.dataset.set, before: false };
+        d.ghost.querySelector('small').textContent = where;
       };
       const finish = (cancel) => {
         removeEventListener('pointermove', onMove);
@@ -891,6 +915,8 @@
         d.ghost.remove();
         document.body.classList.remove('dragging-slides');
         item.classList.remove('dragging');
+        $('#slideList')?.classList.remove('sets-sorting');
+        hideMark();
         clear();
         if (cancel || !d.target) return;
         const prev = ch.sets.slice();
@@ -922,6 +948,10 @@
       refreshSelection();
     }));
     bindSetDrag(p, ch);
+    $('#foldAll').onclick = () => { ch.sets.forEach((x) => collapsedSets.add(x.id)); openDetails.clear(); renderPanel(); };
+    $('#unfoldAll').onclick = () => { collapsedSets.clear(); renderPanel(); };
+    $('#foldAll').disabled = ch.sets.every((x) => collapsedSets.has(x.id));
+    $('#unfoldAll').disabled = !ch.sets.some((x) => collapsedSets.has(x.id));
     $('#addSet').onclick = async () => {
       const name = await ask({ title: '새 세트 만들기', text: '예: 학교 행사일, 평상시, 방학 중. 새 세트는 <b>꺼진 채로</b> 만들어져요. 슬라이드를 넣은 뒤 켜 주세요.', ok: '만들기', input: '' });
       if (!name) return;
@@ -930,6 +960,7 @@
       uploadSetId = x.id;
       changed({ render: true });
       toast(`‘${name}’ 세트를 만들었어요. 이제 올리는 파일은 이 세트에 들어가요.`);
+      setTimeout(() => document.getElementById('sec-' + x.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
     };
     $('#upSet').onchange = (e) => { uploadSetId = e.target.value; };
     $$('[data-setsw]', p).forEach((b) => (b.onchange = () => {
@@ -1046,7 +1077,7 @@
       meta.push((s.sound ?? st.video.sound) ? '소리 켬' : '소리 끔');
     } else if (s.type === 'youtube') {
       const y = s.yt || {};
-      meta.push(`유튜브${y.start ? ` · ${S.secText(y.start)}부터` : ''}${y.end ? ` · ${S.secText(y.end)}까지` : ''} · ${s.seconds ? `${s.seconds}초만` : '끝까지'}`);
+      meta.push(`유튜브${y.start ? ` · ${fmtMS(y.start)}부터` : ''}${y.end ? ` · ${fmtMS(y.end)}까지` : ''} · ${s.seconds ? `${fmtMS(s.seconds)}만` : '끝까지'}`);
       meta.push((s.sound ?? st.video.sound) ? '소리 켬' : '소리 끔');
     } else meta.push(`${s.type === 'text' ? '글자 공지' : '사진'} · ${s.seconds || st.interval}초`);
     if (off169) meta.push(`<span class="warn" title="${s.w}×${s.h}">16:9 아님 · ${fitMode === 'cover' ? '꽉 채우기(가장자리 잘림)' : '전체 보이기(여백)'}</span>`);
@@ -1067,6 +1098,7 @@
         </div>
         <span class="chip ${status.code}">${status.code === 'playing' ? ic('play') : status.code === 'off' ? '' : ic('clock')}${esc(status.label)}</span>
         <div class="s-acts">
+          ${s.type === 'text' || s.type === 'youtube' ? `<button class="btn small s-edit" data-act="${s.type === 'text' ? 'edittext' : 'edityt'}" title="${s.type === 'text' ? '글자·색·크기 고치기' : '주소·재생 구간 고치기'}">${ic('pencil')}<span>고치기</span></button>` : ''}
           <label class="switch" title="TV에 보이기"><input type="checkbox" data-sf="enabled" ${s.enabled !== false ? 'checked' : ''}><span class="tg"></span><span class="sr">TV에 보이기</span></label>
           <button class="icon-btn" data-act="detail" aria-expanded="${open}" title="재생 시간·기간 설정">${ic(open ? 'up' : 'down')}</button>
           <div class="menu-wrap"><button class="icon-btn" data-act="menu" title="더 보기" aria-haspopup="true">${ic('more')}</button></div>
@@ -1074,6 +1106,23 @@
       </div>
       ${open ? detailHtml(s, st) : ''}
     </div>`;
+  }
+
+  // 초 → '2분 30초' / '45초' / '5분'
+  const fmtMS = (n) => { n = Math.round(n || 0); const m = Math.floor(n / 60), x = n % 60; return m ? `${m}분${x ? ` ${x}초` : ''}` : `${x}초`; };
+  // 분·초 두 칸 입력. sec가 없으면(null) 두 칸 모두 비움
+  function msHtml(attr, sec, label, ph = ['0', '0']) {
+    const has = sec != null && sec !== '' && !(sec === 0 && ph[0] !== '0');
+    const m = has ? Math.floor(sec / 60) : '', x = has ? sec % 60 : '';
+    return `<span class="ms" ${attr}><input class="inp ms-in" type="number" min="0" max="600" inputmode="numeric" value="${m}" placeholder="${ph[0]}" aria-label="${label} 분"><span>분</span><input class="inp ms-in" type="number" min="0" max="59" inputmode="numeric" value="${x}" placeholder="${ph[1]}" aria-label="${label} 초"><span>초</span></span>`;
+  }
+  // 분·초 칸 → 초. 두 칸 다 비었으면 null, 숫자가 아니면 NaN
+  function msVal(box) {
+    const [a, b] = $$('input', box).map((i) => i.value.trim());
+    if (!a && !b) return null;
+    const m = a ? Number(a) : 0, x = b ? Number(b) : 0;
+    if (!isFinite(m) || !isFinite(x) || m < 0 || x < 0) return NaN;
+    return Math.round(m * 60 + x);
   }
 
   function segSlide(field, cur, opts) {
@@ -1090,8 +1139,15 @@
     const sc = s.schedule || {};
     return `<div class="s-detail fields">
       ${s.type === 'youtube'
-        ? `<div class="field"><span class="lbl">유튜브</span><div class="row"><span>${s.seconds ? `${s.seconds}초만 재생` : '영상 끝까지 재생'}</span><button class="btn small" data-act="edityt">${ic('ytplay')} 주소·재생 구간 고치기</button></div></div>
-           <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
+        ? `<div class="field"><span class="lbl">재생 길이</span><div class="row">
+             <div class="seg" role="group"><button type="button" data-ytlen="end" aria-pressed="${!s.seconds}">영상 끝까지</button><button type="button" data-ytlen="sec" aria-pressed="${!!s.seconds}">정한 시간만</button></div>
+             ${s.seconds ? msHtml(`data-ytms="seconds" id="yts-${s.id}"`, s.seconds, '재생할 시간') : ''}</div></div>
+           <div class="field"><span class="lbl">재생 구간</span><div class="row">
+             ${msHtml('data-ytms="start"', (s.yt || {}).start || null, '시작 위치')}<span>부터</span>
+             ${msHtml('data-ytms="end"', (s.yt || {}).end || null, '끝 위치', ['끝', '-'])}<span>까지</span>
+             <span class="muted small-text">비우면 처음부터·끝까지</span></div></div>
+           <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>
+           <div class="field"><span class="lbl">영상 주소</span><div class="row"><a class="yt-link" href="https://youtu.be/${esc((s.yt || {}).id || '')}" target="_blank" rel="noopener">youtu.be/${esc((s.yt || {}).id || '')}</a><button class="btn small" data-act="edityt">${ic('ytplay')} 주소 바꾸기</button></div></div>`
         : s.type === 'video'
         ? `<div class="field"><span class="lbl">보여 주는 시간</span><span>영상 길이만큼 끝까지 (${fmtDur(s.dur)})</span></div>
            <div class="field"><span class="lbl">소리</span>${segSlide('sound', s.sound ?? null, [[null, `기본 (${st.video.sound ? '켬' : '끔'})`], [true, '켜기'], [false, '끄기']])}</div>`
@@ -1141,6 +1197,33 @@
     return true;
   }
   const schedOf = (x) => (x.schedule = x.schedule || {});
+
+  // 유튜브 분·초 칸: 칸 묶음을 벗어날 때 반영. 화면 전체를 다시 그리지 않아 커서가 튀지 않음
+  function applyYtms(box) {
+    const { ch, i, s, row } = findSlide(box);
+    if (!s) return;
+    const k = box.dataset.ytms, y = (s.yt = s.yt || {});
+    const v0 = msVal(box);
+    const put = (sec) => { const [a, b] = $$('input', box); if (sec == null) { a.value = ''; b.value = ''; } else { a.value = Math.floor(sec / 60); b.value = sec % 60; } };
+    if (isNaN(v0)) { toast('분과 초 칸에는 숫자만 넣어 주세요.'); put(k === 'seconds' ? s.seconds : y[k] || null); return; }
+    if (k === 'seconds') {
+      const v = Math.max(5, Math.min(3600, v0 || 60));
+      if (v0 != null && v0 < 5) toast('5초보다 짧게는 정할 수 없어서 5초로 했어요.');
+      if (v === s.seconds) { put(v); return; }
+      s.seconds = v; put(v);
+    } else {
+      const v = v0 || 0;
+      const nx = Object.assign({}, y, { [k]: v });
+      if (nx.end && nx.end <= (nx.start || 0)) { toast('끝 위치가 시작 위치보다 뒤여야 해요.'); put(y[k] || null); return; }
+      if (v === (y[k] || 0)) { put(v || null); return; }
+      y[k] = v; put(v || null);
+    }
+    changed();
+    const tmp = document.createElement('div'); // 줄 요약만 새로
+    tmp.innerHTML = slideHtml(s, i, S.settingsOf(ch), ch, ch.slides.length);
+    const nm = tmp.querySelector('.s-meta'), om = row.querySelector('.s-meta');
+    if (nm && om) om.innerHTML = nm.innerHTML;
+  }
 
   function findSlide(el) {
     const row = el.closest('.slide');
@@ -1323,6 +1406,7 @@
     const d = document.createElement('dialog');
     d.className = 'lb-dialog';
     d.innerHTML = `<div class="lb-head"><b class="lb-name"></b><span class="lb-count muted"></span><span class="grow"></span>
+        <button class="btn small" data-lb="edit" title="이 슬라이드 고치기" hidden>${ic('pencil')} 고치기</button>
         <button class="btn small" data-lb="full" title="전체 화면으로 크게 보기">${ic('frame')} 전체 화면</button>
         <button class="icon-btn lb-x" data-lb="close" title="닫기 (Esc)" aria-label="닫기">${ic('x')}</button></div>
       <div class="lb-stage" tabindex="-1">
@@ -1357,6 +1441,7 @@
         box.innerHTML = `<img class="lb-hit-el" src="${esc(mediaSrc(s.key))}" alt="${esc(s.name)}">`;
       }
       d.querySelector('.lb-name').textContent = s.name || '이름 없는 슬라이드';
+      d.querySelector('[data-lb=edit]').hidden = !(s.type === 'text' || s.type === 'youtube');
       d.querySelector('.lb-count').textContent = list.length > 1 ? `${idx + 1} / ${list.length}` : '';
       $$('.lb-nav', d).forEach((b) => (b.hidden = list.length < 2));
       requestAnimationFrame(fit);
@@ -1381,6 +1466,7 @@
         const a = b.dataset.lb;
         if (a === 'close') close();
         if (a === 'full') goFull();
+        if (a === 'edit') { const s = list[idx]; close(); (s.type === 'text' ? textEditor : ytEditor)(s); }
         if (a === 'exit') exitFull();
         if (a === 'prev') move(-1);
         if (a === 'next') move(1);
@@ -1417,8 +1503,9 @@
         <div class="ts-fields">
           <label>유튜브 주소<input class="inp" id="ytUrl" placeholder="예: https://youtu.be/xxxxxxxxxxx" autocomplete="off" spellcheck="false"></label>
           <label>슬라이드 이름<input class="inp" id="ytName" maxlength="60" placeholder="주소를 넣으면 영상 제목이 저절로 들어가요"></label>
-          <div class="ts-opt"><span>시작 위치</span><input class="inp time-in" id="ytStart" placeholder="0:00" inputmode="numeric"><span class="muted small-text">끝 위치</span><input class="inp time-in" id="ytEnd" placeholder="끝까지" inputmode="numeric"></div>
-          <div class="ts-opt"><span>재생 길이</span><div class="seg" data-len>${[['end', '영상 끝까지'], ['sec', '정한 시간만']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === lenMode}">${n}</button>`).join('')}</div><span id="ytSecBox" ${lenMode === 'sec' ? '' : 'hidden'}><input class="inp num" id="ytSec" type="number" min="5" max="3600" value="${slide && slide.seconds ? slide.seconds : 60}"> 초</span></div>
+          <div class="ts-opt"><span>시작 위치</span>${msHtml('id="ytStart"', y0.start || null, '시작 위치')}<span class="muted small-text">부터</span></div>
+          <div class="ts-opt"><span>끝 위치</span>${msHtml('id="ytEnd"', y0.end || null, '끝 위치', ['끝', '-'])}<span class="muted small-text">까지 (비우면 끝까지)</span></div>
+          <div class="ts-opt"><span>재생 길이</span><div class="seg" data-len>${[['end', '영상 끝까지'], ['sec', '정한 시간만']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === lenMode}">${n}</button>`).join('')}</div><span id="ytSecBox" ${lenMode === 'sec' ? '' : 'hidden'}>${msHtml('id="ytSec"', slide && slide.seconds ? slide.seconds : 60, '재생할 시간')}</span></div>
           ${slide ? '' : `<div class="ts-opt"><span>넣을 세트</span><select class="inp" data-set>${ch.sets.map((x) => `<option value="${x.id}" ${x.id === setId ? 'selected' : ''}>${esc(x.name)}${isOn(ch, x) ? '' : ' (꺼짐)'}</option>`).join('')}</select></div>
           <div class="ts-opt"><span>보여 줄 기간</span><div class="seg" data-when>${[['always', '계속'], ['today', '오늘만'], ['week', '이번 주까지']].map(([k, n]) => `<button type="button" data-v="${k}" aria-pressed="${k === when}">${n}</button>`).join('')}</div></div>`}
           <p class="note yt-note">${ic('warn')}<span>유튜브는 <b>TV가 인터넷에 연결돼 있을 때만</b> 재생돼요(끊기면 건너뜀). 영상에 따라 광고가 나오거나, 퍼가기를 막아 둔 영상은 재생되지 않아요. 소리는 [화면 꾸미기 → 영상 → 소리]를 따라요.</span></p>
@@ -1429,7 +1516,8 @@
     document.body.appendChild(d);
     const $d = (q) => d.querySelector(q);
     const urlIn = $d('#ytUrl'), nameIn = $d('#ytName'), startIn = $d('#ytStart'), endIn = $d('#ytEnd'), stEl = $d('#ytState'), prev = $d('#ytPrev');
-    if (slide) { urlIn.value = `https://youtu.be/${y0.id}`; nameIn.value = slide.name || ''; startIn.value = y0.start ? S.secText(y0.start) : ''; endIn.value = y0.end ? S.secText(y0.end) : ''; }
+    if (slide) { urlIn.value = `https://youtu.be/${y0.id}`; nameIn.value = slide.name || ''; }
+    const setMs = (box, sec) => { const [a, b] = $$('input', box); a.value = Math.floor(sec / 60); b.value = sec % 60; };
     let nameTouched = !!slide;
     nameIn.oninput = () => (nameTouched = true);
     const setState = (cls, html) => { stEl.className = 'yt-state ' + cls; stEl.innerHTML = html; };
@@ -1439,7 +1527,7 @@
       if (!r) { id = ''; info = null; prev.innerHTML = '<span>유튜브 주소가 아니에요</span>'; setState('bad', `${ic('warn')} 유튜브 주소를 찾지 못했어요. 유튜브의 [공유] 단추로 복사한 주소를 붙여 넣어 주세요.`); return; }
       const changedId = r.id !== id;
       id = r.id;
-      if (changedId && r.start && !startIn.value) startIn.value = S.secText(r.start);
+      if (changedId && r.start && msVal(startIn) == null) setMs(startIn, r.start);
       prev.innerHTML = `<img src="${S.ytThumb(id)}" alt=""><span class="yt-badge">YouTube</span>`;
       if (!changedId && info) return;
       info = null;
@@ -1469,10 +1557,10 @@
       const err = (m, el) => { $d('.ts-err').textContent = m; if (el) el.focus(); };
       if (!id) return err('유튜브 주소를 넣어 주세요.', urlIn);
       if (info && !info.ok && info.reason !== 'net' && !d.dataset.forced) { d.dataset.forced = '1'; return err('위에 적힌 문제 때문에 TV에서 재생되지 않을 수 있어요. 그래도 넣으려면 한 번 더 눌러 주세요.'); }
-      const start = S.parseSec(startIn.value), end = endIn.value.trim() ? S.parseSec(endIn.value) : 0;
-      if (isNaN(start) || isNaN(end)) return err('시작·끝 위치는 1:30처럼 ‘분:초’나 90처럼 ‘초’로 써 주세요.', isNaN(start) ? startIn : endIn);
-      if (end && end <= start) return err('끝 위치가 시작 위치보다 뒤여야 해요.', endIn);
-      const secs = lenMode === 'sec' ? Math.max(5, Math.min(3600, Number($d('#ytSec').value) || 60)) : null;
+      const start = msVal(startIn) || 0, end = msVal(endIn) || 0, sv = msVal($d('#ytSec'));
+      if (isNaN(start) || isNaN(end) || (lenMode === 'sec' && isNaN(sv))) return err('분과 초 칸에는 숫자만 넣어 주세요.', $d('.ms input'));
+      if (end && end <= start) return err('끝 위치가 시작 위치보다 뒤여야 해요.', endIn.querySelector('input'));
+      const secs = lenMode === 'sec' ? Math.max(5, Math.min(3600, sv || 60)) : null;
       const name = nameIn.value.trim() || (info && info.title) || '유튜브 영상';
       const yt = { id, start: start || 0, end: end || 0 };
       if (slide) {
@@ -1536,7 +1624,7 @@
       const row = (v, at) => {
         const r = document.createElement('div');
         r.className = 'ts-row';
-        r.innerHTML = `<span class="ts-no"></span><input class="inp" maxlength="${key === 'title' ? 40 : 80}"><button type="button" class="icon-btn" title="이 줄 지우기" aria-label="이 줄 지우기">${ic('x')}</button>`;
+        r.innerHTML = `<span class="ts-grip" title="끌어서 줄 순서 바꾸기 (Alt+↑↓)" aria-hidden="true">${ic('grip')}</span><span class="ts-no"></span><input class="inp" maxlength="${key === 'title' ? 40 : 80}"><button type="button" class="icon-btn" title="이 줄 지우기" aria-label="이 줄 지우기">${ic('x')}</button>`;
         const inp = r.querySelector('input');
         inp.value = v || '';
         inp.oninput = sync;
@@ -1544,6 +1632,12 @@
           if (e.isComposing || e.keyCode === 229) return; // 한글 입력 중인 Enter는 건너뜀
           if (e.key === 'Enter') { e.preventDefault(); if (rows.children.length < max) { const n = row('', r.nextSibling); renum(); sync(); n.querySelector('input').focus(); } }
           if (e.key === 'Backspace' && !inp.value && rows.children.length > 1) { e.preventDefault(); const prevR = r.previousElementSibling || r.nextElementSibling; r.remove(); renum(); sync(); const pi = prevR.querySelector('input'); pi.focus(); pi.setSelectionRange(pi.value.length, pi.value.length); }
+          if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { // Alt+↑↓: 이 줄을 위·아래로 옮기기
+            e.preventDefault();
+            const to = e.key === 'ArrowUp' ? r.previousElementSibling : r.nextElementSibling;
+            if (to) { e.key === 'ArrowUp' ? rows.insertBefore(r, to) : rows.insertBefore(to, r); renum(); sync(); inp.focus(); }
+            return;
+          }
           if (e.key === 'ArrowDown' && r.nextElementSibling) r.nextElementSibling.querySelector('input').focus();
           if (e.key === 'ArrowUp' && r.previousElementSibling) r.previousElementSibling.querySelector('input').focus();
         };
@@ -1557,6 +1651,31 @@
       renum();
       add.hidden = rows.children.length >= max;
       add.onclick = () => { const n = row(''); renum(); sync(); n.querySelector('input').focus(); };
+      // 손잡이(⋮⋮)를 잡고 끌어서 줄 순서 바꾸기 (마우스·손가락 모두)
+      rows.addEventListener('pointerdown', (e) => {
+        const g = e.target.closest('.ts-grip');
+        if (!g || rows.children.length < 2) return;
+        e.preventDefault();
+        const r = g.closest('.ts-row');
+        r.classList.add('dragging');
+        rows.classList.add('sorting');
+        // 줄을 옮기면 손잡이가 문서 안에서 자리를 바꾸므로, 움직임은 창 전체에서 받음
+        const move = (ev) => {
+          let before = null;
+          for (const o of rows.children) {
+            if (o === r) continue;
+            const b = o.getBoundingClientRect();
+            if (ev.clientY < b.top + b.height / 2) { before = o; break; }
+          }
+          if (before !== r.nextElementSibling && before !== r) { rows.insertBefore(r, before); renum(); sync(); } // 끄는 동안 왼쪽 미리보기도 바로 바뀜
+        };
+        const up = () => {
+          r.classList.remove('dragging'); rows.classList.remove('sorting');
+          removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+          renum(); sync();
+        };
+        addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+      });
     });
     const pick = (sel, fn) => $$(sel, d).forEach((b) => (b.onclick = () => { fn(b); $$(sel, d).forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }));
     pick('[data-theme]', (b) => (t.theme = b.dataset.theme));
@@ -1580,7 +1699,8 @@
       if (!t.title) { d.querySelector('.ts-err').textContent = '제목을 써 주세요. TV에 가장 크게 나오는 글이에요.'; d.querySelector('[data-lines=title] input').focus(); return; }
       const nm = t.title.replace(/\n/g, ' ');
       if (slide) {
-        if (!slide.name || slide.name === (slide.text || {}).title || slide.name === ((slide.text || {}).title || '').replace(/\n/g, ' ')) slide.name = nm;
+        const oldT = ((slide.text || {}).title || '').replace(/\n/g, ' ');
+        if (!slide.name || slide.name === (slide.text || {}).title || slide.name === oldT || slide.name === oldT + ' 복사본') slide.name = nm; // 이름을 따로 바꾸지 않았으면 제목을 따라감
         slide.text = t;
         close(); changed({ render: true }); previewSlide(slide.id);
         toast('고쳤어요. TV에는 1~2분 안에 반영돼요.');
@@ -1634,6 +1754,11 @@
       lastChecked = id;
       refreshSelection();
     }, true);
+    list.addEventListener('focusout', (e) => {
+      const box = e.target.closest && e.target.closest('[data-ytms]');
+      if (box && !box.contains(e.relatedTarget)) applyYtms(box);
+    });
+    list.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('[data-ytms]')) { e.preventDefault(); e.target.blur(); } });
     list.addEventListener('change', (e) => {
       if (e.target.matches('input[data-sel]')) return;
       const sp = e.target.closest('.set-sched');
@@ -1644,6 +1769,7 @@
       if (f === 'enabled') { s.enabled = e.target.checked; changed({ render: true }); }
       else if (f === 'name') { s.name = e.target.value.trim() || s.name; changed(); }
       else if (f === 'seconds') { const v = Math.round(Number(e.target.value)); s.seconds = v >= 2 ? Math.min(600, v) : null; changed({ render: true }); }
+      else if (e.target.closest('[data-ytms]')) return; // 분·초 칸은 두 칸을 다 쓰고 나갈 때 한꺼번에 반영 (아래 focusout)
       else if (scf) { editSched(schedOf(s), e); changed({ render: true }); }
     });
     list.addEventListener('keydown', (e) => { if (e.target.classList.contains('s-name') && e.key === 'Enter') e.target.blur(); });
@@ -1655,6 +1781,7 @@
       if (!s) return;
       const btn = e.target.closest('button, [data-act]');
       if (!btn) return;
+      if (btn.dataset.ytlen) { s.seconds = btn.dataset.ytlen === 'sec' ? s.seconds || 60 : null; changed({ render: true }); if (s.seconds) setTimeout(() => document.querySelector(`#yts-${s.id} input`)?.select(), 50); return; }
       if (btn.dataset.sseg) {
         s[btn.dataset.sseg] = JSON.parse(btn.dataset.v);
         changed({ render: true });
@@ -1748,16 +1875,22 @@
     if (!el) return;
     const row = el.closest('#slideList .slide');
     const sec = el.closest('#slideList .set-sec');
+    hideMark();
     if (row && !d.ids.includes(row.dataset.id)) {
       const r = row.getBoundingClientRect();
       const before = d.y < r.top + r.height / 2;
-      row.classList.add(before ? 'drop-before' : 'drop-after');
+      const nb = before ? row.previousElementSibling : row.nextElementSibling; // 옆 줄과의 사이 한가운데에 막대
+      const nr = nb && nb.classList.contains('slide') ? nb.getBoundingClientRect() : null;
+      const y = before ? (nr ? (nr.bottom + r.top) / 2 : r.top - 5) : (nr ? (r.bottom + nr.top) / 2 : r.bottom + 5);
       const s = ch.slides.find((x) => x.id === row.dataset.id);
       d.target = { setId: s.setId, rowId: s.id, before };
+      showMark(y, r.left, r.width, `여기로 · ‘${setById(ch, s.setId).name}’ 세트`);
     } else if (sec && !row) {
       sec.classList.add('drop-into');
       sec.querySelector('.set-drop')?.classList.add('over');
       d.target = { setId: sec.dataset.set };
+      const rows = $$('.slide', sec), r = sec.getBoundingClientRect();
+      if (rows.length) { const lr = rows[rows.length - 1].getBoundingClientRect(); showMark(lr.bottom + 5, lr.left, lr.width, `여기로 · ‘${setById(ch, sec.dataset.set).name}’ 세트 맨 끝`); }
     }
     const label = d.ghost.querySelector('small');
     const st = d.target && setById(ch, d.target.setId);
@@ -1766,6 +1899,7 @@
   function endDrag(ch, d, cancel) {
     cancelAnimationFrame(d.raf);
     d.ghost.remove();
+    hideMark();
     document.body.classList.remove('dragging-slides');
     $$('.dragging, .drop-before, .drop-after, .drop-into, .set-drop.over').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after', 'drop-into', 'over'));
     if (cancel || !d.target) return;
@@ -1806,6 +1940,8 @@
     m.className = 'menu';
     m.innerHTML = `
       <button data-m="preview">${ic('eye')} 미리보기에서 보기</button>
+      ${s.type === 'text' ? `<button data-m="edit">${ic('pencil')} 글자·색·크기 고치기</button>` : s.type === 'youtube' ? `<button data-m="edit">${ic('pencil')} 주소·재생 구간 고치기</button>` : ''}
+      <button data-m="dupe">${ic('copy')} 복사본 만들기</button>
       <hr>
       <button data-m="top" ${gi === 0 ? 'disabled' : ''}>${ic('up')} 세트 맨 위로</button>
       <button data-m="up" ${gi === 0 ? 'disabled' : ''}>${ic('up')} 위로 한 칸</button>
@@ -1830,6 +1966,14 @@
       // 세트 안에서만 움직임: 같은 세트의 다른 슬라이드 앞이나 뒤로
       const reinsert = (target, before) => { const [x] = ch.slides.splice(i, 1); const at = ch.slides.indexOf(target); ch.slides.splice(before ? at : at + 1, 0, x); changed({ render: true }); };
       if (act === 'preview') previewSlide(s.id);
+      if (act === 'edit') (s.type === 'text' ? textEditor : ytEditor)(s);
+      if (act === 'dupe') { // 바로 아래에 똑같은 슬라이드 하나 더 (글자 공지를 조금 바꿔 새로 만들 때 편함)
+        const c = { ...clone(s), id: uid(), name: s.name + ' 복사본', addedAt: new Date().toISOString() };
+        ch.slides.splice(i + 1, 0, c);
+        changed({ render: true });
+        toast(`‘${s.name}’ 복사본을 바로 아래에 만들었어요.`);
+        if (s.type === 'text') setTimeout(() => textEditor(c), 300);
+      }
       if (act === 'top') reinsert(group[0], true);
       if (act === 'up') reinsert(group[gi - 1], true);
       if (act === 'down') reinsert(group[gi + 1], false);
@@ -2142,6 +2286,7 @@
     try {
       const r = await api('/api/status');
       lastDevices = r.devices; lastDevicesAt = Date.now();
+      adoptPinned();
       drawDevices();
       drawOffline();
     } catch (e) { if (e.message !== 'AUTH') box.innerHTML = `<span class="muted">불러오지 못했어요: ${esc(e.message)}</span>`; }
@@ -2193,11 +2338,42 @@
   async function checkOffline() {
     if (document.hidden || !state) return;
     if (Date.now() - lastDevicesAt < 14 * 60e3) { drawOffline(); return; }
-    try { const r = await api('/api/status'); lastDevices = r.devices; lastDevicesAt = Date.now(); drawOffline(); if (tab === 'tv') drawDevices(); } catch {}
+    try { const r = await api('/api/status'); lastDevices = r.devices; lastDevicesAt = Date.now(); adoptPinned(); drawOffline(); if (tab === 'tv') drawDevices(); } catch {}
   }
   setInterval(checkOffline, 15 * 60e3);
   document.addEventListener('visibilitychange', checkOffline);
   const devCfg = (ch, id) => ((ch.devices = ch.devices || {})[id] = ch.devices[id] || { name: '', sets: null });
+  // TV 전용 주소: 주소에 TV ID를 담아, TV 브라우저가 저장소를 지워도(껐다 켤 때 등) ID가 바뀌지 않게
+  const pinned = (id) => /^tv[A-Z0-9]{2,8}$/.test(id);
+  const pinUrl = (ch, id) => `${location.origin}/${ch.code}/${S.shortId(id)}`;
+  function pinHtml(ch, d, cfg) {
+    const others = Object.entries(ch.devices || {}).filter(([id, c]) => id !== d.deviceId && (c.name || Array.isArray(c.sets) || Array.isArray(c.tk)));
+    const adopt = !cfg.name && !Array.isArray(cfg.sets) && others.length
+      ? `<select class="inp small-sel" data-adopt aria-label="예전 TV 설정 가져오기"><option value="">예전 TV 설정 가져오기…</option>${others.map(([id, c]) => `<option value="${esc(id)}">${esc(c.name || '이름 없는 TV')} (TV ${S.shortId(id)})</option>`).join('')}</select>` : '';
+    if (pinned(d.deviceId)) return `<div class="pin-line ok">${ic('check')}<span>전용 주소로 연결된 TV예요. 껐다 켜도 ID가 바뀌지 않아요.</span> <code>${esc(pinUrl(ch, d.deviceId).replace(/^https?:\/\//, ''))}</code>${adopt}</div>`;
+    return `<div class="pin-line"><span>껐다 켤 때 ID가 바뀌면 이 TV의 시작 주소를 <b>전용 주소</b>로 바꿔 주세요:</span> <code>${esc(pinUrl(ch, d.deviceId).replace(/^https?:\/\//, ''))}</code><button class="btn small" data-pincopy>${ic('copy')} 복사</button>${adopt}</div>`;
+  }
+  // 설정을 다른 TV ID로 옮기고, 예전 ID는 목록에서 뺌
+  async function moveDevice(ch, fromId, toId) {
+    ch.devices = ch.devices || {};
+    ch.devices[toId] = Object.assign({}, ch.devices[fromId] || {}, ch.devices[toId] && ch.devices[toId].flash ? { flash: ch.devices[toId].flash } : {});
+    delete ch.devices[fromId];
+    changed();
+    if (lastDevices) lastDevices = lastDevices.filter((x) => !(x.code === ch.code && x.deviceId === fromId)); // 목록에서 바로 빼고
+    try { await api(`/api/status?code=${encodeURIComponent(ch.code)}&device=${encodeURIComponent(fromId)}`, { method: 'DELETE' }); } catch {} // 서버 기록도 지움
+  }
+  // 전용 주소로 처음 연 TV: 예전 ID(같은 4글자)에 붙어 있던 이름·설정을 저절로 이어받음
+  function adoptPinned() {
+    if (!state || !lastDevices) return;
+    for (const d of lastDevices) {
+      if (!pinned(d.deviceId)) continue;
+      const ch = state.channels.find((c) => c.code === d.code);
+      if (!ch || (ch.devices && ch.devices[d.deviceId])) continue;
+      const old = Object.keys(ch.devices || {}).find((id) => !pinned(id) && S.shortId(id) === S.shortId(d.deviceId));
+      if (old) { moveDevice(ch, old, d.deviceId); toast(`‘${ch.devices[d.deviceId].name || 'TV ' + S.shortId(d.deviceId)}’가 전용 주소로 연결돼서 예전 설정을 그대로 이어받았어요.`); }
+    }
+  }
+
   function drawDevices() {
     const box = $('#devices');
     if (!box || !lastDevices) return;
@@ -2217,6 +2393,7 @@
           <span class="dot ${fresh ? (d.sleeping ? 'sleep' : 'on') : ''}" title="${stt}"></span>
           <div class="dev-info">
             <div class="dev-name-row"><span class="dev-id" title="이 TV의 ID · TV 화면 왼쪽 위에도 같은 ID가 보여요">TV <b>${S.shortId(d.deviceId)}</b></span><input class="inp dev-name" data-devname value="${esc(cfg.name || '')}" placeholder="TV 이름 (예: 1층 현관 TV)" maxlength="30" aria-label="TV 이름"></div>
+            ${pinHtml(ch, d, cfg)}
             <div class="muted small-text"><b class="${fresh ? 'ok-text' : ''}">${stt}</b> · 마지막 신호 ${ago(d.at)} · ${uaName(d.ua)} · 화면 ${esc(d.screen)}${d.slide && fresh && !d.sleeping ? ` · 지금 ‘${esc(d.slide)}’` : ''}${d.app ? ` · 앱 v${esc(d.app)}${d.app !== S.APP_VERSION ? ' → 곧 새 버전으로 바뀌어요' : ''}` : ''}</div>
           </div>
           <div class="row" style="gap:4px">
@@ -2257,6 +2434,20 @@
       </div>`;
     }).join('');
     const devOf = (el) => el.closest('[data-dev]').dataset.dev;
+    $$('[data-pincopy]', box).forEach((b) => (b.onclick = async () => {
+      const u = pinUrl(ch, devOf(b));
+      try { await navigator.clipboard.writeText(u); toast('전용 주소를 복사했어요. TV 브라우저의 시작 페이지(홈페이지)나 즐겨찾기를 이 주소로 바꿔 주세요.'); }
+      catch { prompt('이 주소를 복사해 주세요', u); }
+    }));
+    $$('[data-adopt]', box).forEach((sel) => (sel.onchange = async () => {
+      const from = sel.value, to = devOf(sel);
+      if (!from) return;
+      const c = (ch.devices || {})[from] || {};
+      if (!(await ask({ title: '예전 TV 설정을 가져올까요?', text: `‘${esc(c.name || '이름 없는 TV')}’(TV ${S.shortId(from)})의 이름과 세트·문구 설정을 이 TV(TV ${S.shortId(to)})로 옮겨요. 예전 TV는 목록에서 빠져요. 같은 TV가 껐다 켜면서 ID가 바뀐 경우에 써요.`, ok: '가져오기' }))) { sel.value = ''; return; }
+      await moveDevice(ch, from, to);
+      drawDevices(); drawOffline();
+      toast(`‘${c.name || 'TV ' + S.shortId(from)}’ 설정을 TV ${S.shortId(to)}로 옮겼어요.`);
+    }));
     $$('[data-devname]', box).forEach((inp) => {
       inp.onchange = () => { devCfg(ch, devOf(inp)).name = inp.value.trim(); changed(); };
       inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
@@ -2356,6 +2547,149 @@
     pushPreview(true);
     toast(`‘${name}’ 화면을 만들었어요. 켜진 세트와 꾸미기 설정은 앞 화면과 같게 시작해요. 세트 켜기/끄기로 바꿔 주세요.`, null, 8000);
   }
+  /* ---------- 전체 백업 파일: 설정 + 올린 사진·영상을 .zip 하나로 (다른 계정으로 옮기기) ---------- */
+  const BK_MANIFEST = 'signage-backup.json';
+  const isMediaKey = (k) => typeof k === 'string' && /^media\/[a-z0-9-]+\.[a-z0-9]{2,5}$/.test(k);
+  // 설정 안에서 서버 파일을 가리키는 모든 자리 (슬라이드·썸네일·로고·꺼짐 화면 그림)
+  function mediaRefs(st) {
+    const refs = [];
+    const slides = [...((st.library && st.library.slides) || [])];
+    for (const c of st.channels || []) if (Array.isArray(c.slides)) slides.push(...c.slides);
+    for (const s of slides) { refs.push([s, 'key']); refs.push([s, 'thumbKey']); }
+    for (const c of st.channels || []) {
+      const x = c.settings || {};
+      if (x.logo) refs.push([x.logo, 'key']);
+      if (x.sleep) refs.push([x.sleep, 'imageKey']);
+    }
+    return refs.filter(([o, k]) => isMediaKey(o[k]));
+  }
+  const fmtMB = (b) => (b >= 1048576 ? (b / 1048576).toFixed(b >= 104857600 ? 0 : 1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB');
+  function progressBox(title) {
+    const d = document.createElement('dialog');
+    d.className = 'bk-dialog';
+    d.innerHTML = `<h3>${esc(title)}</h3><div class="bk-bar"><i></i></div><p class="bk-text" role="status">준비하는 중…</p><p class="note">이 창을 닫거나 다른 페이지로 가지 마세요. 파일이 많으면 몇 분 걸려요.</p><div class="acts"><button class="btn" data-bk="cancel">그만두기</button></div>`;
+    document.body.appendChild(d);
+    let cancelled = false;
+    d.querySelector('[data-bk=cancel]').onclick = () => { cancelled = true; d.querySelector('.bk-text').textContent = '그만두는 중…'; };
+    d.addEventListener('cancel', (e) => e.preventDefault());
+    d.showModal();
+    return {
+      set(frac, text) { d.querySelector('.bk-bar i').style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%'; d.querySelector('.bk-text').textContent = text; },
+      get cancelled() { return cancelled; },
+      close() { d.close(); d.remove(); },
+    };
+  }
+
+  async function exportFull() {
+    if (DEMO) return toast('체험 모드에서는 전체 백업을 만들 수 없어요.');
+    if (seq !== savedSeq) { await save().catch(() => {}); }
+    const snap = JSON.parse(JSON.stringify(state));
+    const keys = [...new Set(mediaRefs(snap).map(([o, k]) => o[k]))];
+    const pb = progressBox('전체 백업 파일 만들기');
+    try {
+      const files = [], entries = [];
+      let got = 0;
+      for (let i = 0; i < keys.length; i++) {
+        if (pb.cancelled) throw new Error('CANCEL');
+        pb.set(i / (keys.length + 1), `사진·영상 받는 중 ${i + 1} / ${keys.length} (${fmtMB(got)})`);
+        const r = await fetch(mediaSrc(keys[i]));
+        if (!r.ok) { files.push({ key: keys[i], missing: true }); continue; } // 서버에서 지워진 파일은 건너뜀
+        const blob = await r.blob();
+        got += blob.size;
+        files.push({ key: keys[i], type: blob.type || r.headers.get('content-type') || '', size: blob.size });
+        entries.push({ name: keys[i], blob });
+      }
+      const slides = (snap.library && snap.library.slides) || [];
+      const manifest = {
+        app: 'signage', format: 1, appVersion: S.APP_VERSION, exportedAt: new Date().toISOString(), from: location.host,
+        summary: { screens: snap.channels.length, sets: ((snap.library && snap.library.sets) || []).length, slides: slides.length, files: entries.length, bytes: got },
+        files, state: snap,
+      };
+      entries.unshift({ name: BK_MANIFEST, blob: new Blob([JSON.stringify(manifest, null, 1)], { type: 'application/json' }) });
+      const zip = await SignageBackup.makeZip(entries, (n, all) => pb.set((keys.length + n / all) / (keys.length + 1), `백업 파일로 묶는 중 ${n} / ${all}`), () => pb.cancelled);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(zip);
+      a.download = `사이니지 전체백업 ${S.ymd(new Date())}.zip`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      pb.close();
+      const miss = files.filter((f) => f.missing).length;
+      toast(`전체 백업 파일을 내려받았어요 (${fmtMB(zip.size)}, 사진·영상 ${entries.length - 1}개).${miss ? ` 서버에 없는 파일 ${miss}개는 빠졌어요.` : ''}`, null, 9000);
+    } catch (e) {
+      pb.close();
+      if (e.message !== 'CANCEL') toast('백업 파일을 만들지 못했어요: ' + e.message, null, 9000); else toast('그만뒀어요.');
+    }
+  }
+
+  async function importFull(file) {
+    if (DEMO) return toast('체험 모드에서는 백업 파일로 되살릴 수 없어요.');
+    let zip, manifest;
+    try {
+      zip = await SignageBackup.readZip(file);
+      const mb = await zip.get(BK_MANIFEST);
+      if (!mb) throw new Error('NOTOURS');
+      manifest = JSON.parse(await mb.text());
+      if (manifest.app !== 'signage' || !manifest.state || !Array.isArray(manifest.state.channels)) throw new Error('NOTOURS');
+    } catch (e) {
+      const why = e.message === 'COMPRESSED' ? '압축 프로그램으로 다시 묶은 파일 같아요. 처음 내려받은 백업 파일을 그대로 넣어 주세요.'
+        : '이 앱의 [전체 백업 파일 내려받기]로 만든 파일이 아니에요.';
+      return toast('백업 파일을 읽지 못했어요. ' + why, null, 9000);
+    }
+    const sm = manifest.summary || {};
+    const files = (manifest.files || []).filter((f) => !f.missing);
+    const total = files.reduce((a, f) => a + (f.size || 0), 0);
+    // 이미 이 서버에 있는 파일(같은 계정에 되살릴 때)은 다시 올리지 않음
+    const exists = new Set();
+    await Promise.all(files.map(async (f) => { try { const r = await fetch(mediaSrc(f.key), { method: 'HEAD' }); if (r.ok) exists.add(f.key); } catch {} }));
+    const todo = files.filter((f) => !exists.has(f.key));
+    const upBytes = todo.reduce((a, f) => a + (f.size || 0), 0);
+    let used = 0;
+    try { used = (await api('/api/storage')).total || 0; } catch {}
+    const writes = todo.reduce((a, f) => a + 2 + Math.ceil((f.size || 1) / (20 * 1048576)), 0) + 5;
+    const warns = [];
+    if (used + upBytes > 1024 * 1048576) warns.push(`⚠ 저장 공간이 모자랄 수 있어요(지금 ${fmtMB(used)} + 새로 올릴 ${fmtMB(upBytes)} > 1GB).`);
+    if (writes > 800) warns.push(`⚠ 오늘 저장 횟수(하루 1,000번)를 거의 다 쓰게 돼요(약 ${writes}번). 도중에 멈추면 내일 [이어서 올리기]를 눌러 주세요.`);
+    const ok = await ask({
+      title: '백업 파일로 되살릴까요?',
+      text: `<b>${esc(new Date(manifest.exportedAt).toLocaleString('ko-KR'))}</b>에 ${esc(manifest.from || '')}에서 만든 백업이에요.<br>화면 ${sm.screens ?? manifest.state.channels.length}개 · 세트 ${sm.sets ?? '-'}개 · 슬라이드 ${sm.slides ?? '-'}개 · 사진·영상 ${files.length}개(${fmtMB(total)})<br><br>`
+        + `지금 이 계정의 화면·세트·슬라이드·꾸미기 설정이 <b>모두 백업 내용으로 바뀌어요</b>. 지금 상태는 [이전으로 되돌리기]에 오늘 날짜로 남아요.`
+        + `${exists.size ? `<br>이미 이 계정에 있는 파일 ${exists.size}개는 다시 올리지 않아요.` : ''}${warns.length ? '<br><br>' + warns.join('<br>') : ''}`,
+      ok: '되살리기', danger: true,
+    });
+    if (!ok) return;
+    const map = new Map(); // 예전 파일 이름 → 이 계정의 새 파일 이름
+    exists.forEach((k) => map.set(k, k));
+    const pb = progressBox('백업 파일로 되살리기');
+    let doneBytes = 0;
+    try {
+      for (let i = 0; i < todo.length; i++) {
+        if (pb.cancelled) throw new Error('CANCEL');
+        const f = todo[i];
+        const blob = await zip.get(f.key);
+        if (!blob) continue;
+        const ext = (f.key.match(/\.([a-z0-9]{2,5})$/) || [])[1] || 'bin';
+        const base = doneBytes;
+        const nk = await putFile(blob, 'restore.' + ext, f.type || blob.type || 'application/octet-stream', (b) => pb.set(upBytes ? (base + b) / upBytes : 1, `사진·영상 올리는 중 ${i + 1} / ${todo.length} (${fmtMB(base + b)} / ${fmtMB(upBytes)})`));
+        map.set(f.key, nk);
+        doneBytes += blob.size;
+      }
+      pb.set(1, '설정을 바꾸는 중…');
+      const st = JSON.parse(JSON.stringify(manifest.state));
+      for (const [o, k] of mediaRefs(st)) o[k] = map.get(o[k]) || '';
+      delete st.rev; delete st.backupAt;
+      state = st; normalize();
+      changed({ header: true });
+      await save();
+      renderAll();
+      pb.close();
+      toast(`되살렸어요. 화면 ${state.channels.length}개, 슬라이드 ${state.library.slides.length}개, 사진·영상 ${todo.length}개를 올렸어요. TV는 화면 코드가 같으면 새 주소로 열기만 하면 돼요.`, null, 12000);
+    } catch (e) {
+      pb.close();
+      const n = [...map.keys()].length - exists.size;
+      toast(`${e.message === 'CANCEL' ? '그만뒀어요' : '되살리다 멈췄어요: ' + e.message}. 설정은 아직 바뀌지 않았어요. 같은 파일로 다시 시작하면 이미 올린 ${n}개는 건너뛰어요.`, null, 12000);
+    }
+  }
+
   function renderManage(p) {
     const ch = cur();
     p.innerHTML = `
@@ -2377,6 +2711,16 @@
         <div class="card-head"><h2>${ic('box')} 저장 공간 <span class="sub">무료 1GB</span></h2></div>
         <div id="storage" class="muted">계산하는 중…</div>
       </div>
+      <div class="card bk-card">
+        <div class="card-head"><h2>${ic('box')} 전체 백업 · 다른 계정으로 옮기기 <span class="sub">설정과 올린 사진·영상을 파일 하나로</span></h2></div>
+        <p class="small-text" style="margin:0 0 12px">화면·세트·슬라이드·글자 공지·유튜브·꾸미기 설정·TV 이름과 <b>올린 사진·영상 파일까지</b> 모두 <b>.zip 파일 하나</b>에 담아요. 새 Cloudflare 계정에 앱을 설치한 뒤 그 계정의 관리 화면에서 이 파일을 넣으면 그대로 되살아나요.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn primary" id="bkExport">${ic('download')} 전체 백업 파일 내려받기</button>
+          <label class="btn" for="bkFile">${ic('upload')} 백업 파일로 되살리기</label>
+          <input type="file" id="bkFile" accept=".zip,application/zip" hidden>
+        </div>
+        <p class="note" style="margin-top:10px">되살리면 이 계정의 지금 내용이 <b>모두 백업 내용으로 바뀌어요</b>(지금 상태는 아래 ‘이전으로 되돌리기’에 남아요). TV는 화면 코드가 그대로라서 <b>새 주소/화면코드</b>로 열면 돼요. 사진·영상이 많으면 저장 공간(1GB)과 하루 저장 횟수(1,000번)를 확인해요.</p>
+      </div>
       <div class="card">
         <div class="card-head"><h2>${ic('history')} 이전으로 되돌리기 <span class="sub">날짜별로 약 15일치 보관</span></h2></div>
         <div id="backups" class="list-plain"><span class="muted">불러오는 중…</span></div>
@@ -2395,6 +2739,8 @@
         <p class="small-text muted" style="margin:0">비밀번호는 Cloudflare 설정의 <b>ADMIN_PASSWORD</b> 값이에요. 바꾸면 모든 PC에서 다시 로그인해야 해요. (설치 안내서 4단계)</p>
       </div>`;
     $('#addCh').onclick = addChannel;
+    $('#bkExport').onclick = exportFull;
+    $('#bkFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importFull(f); };
     $$('[data-theme-pick]', p).forEach((b) => (b.onclick = () => { setTheme(b.dataset.themePick); renderPanel(); }));
     $$('[data-accent-pick]', p).forEach((b) => (b.onclick = () => { setAccent(b.dataset.accentPick); renderPanel(); }));
     $$('[data-chname]', p).forEach((inp) => inp.addEventListener('change', () => {
